@@ -4,8 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from app.api import status
+from app.api import balance, status
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
+from app.api.previews import PreviewStore
 from app.api.security import LocalAccessMiddleware
 from app.config import Settings, load_settings
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
@@ -15,6 +16,7 @@ from app.services.portfolio import calculate_portfolio_valuation
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Personal Finance Agent", version="0.1.0")
     app.state.settings = settings or load_settings()
+    app.state.previews = PreviewStore()
     app.add_middleware(LocalAccessMiddleware)
     app.add_exception_handler(ApiError, api_error_handler)
 
@@ -49,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return calculate_portfolio_valuation(request)
 
     app.include_router(status.router)
+    app.include_router(balance.router)
     return app
 
 

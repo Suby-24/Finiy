@@ -35,6 +35,39 @@ def _validation_issues(error: ValidationError, row: int | None) -> list[ImportIs
     return issues
 
 
+def _validate_row(
+    raw: dict[str, str], row_number: int, first_row_for_ticker: dict[str, int]
+) -> tuple[BalanceHolding | None, list[ImportIssue]]:
+    """Validate one ticker/quantity/average_cost row; record its ticker for duplicate checks."""
+    row_errors: list[ImportIssue] = []
+    for column, value in raw.items():
+        if value == "":
+            row_errors.append(
+                ImportIssue(row=row_number, field=column, message="Value is required")
+            )
+    if raw["ticker"]:
+        try:
+            raw["ticker"] = normalize_ticker(raw["ticker"])
+        except ValueError as error:
+            row_errors.append(ImportIssue(row=row_number, field="ticker", message=str(error)))
+    if row_errors:
+        return None, row_errors
+    try:
+        holding = BalanceHolding.model_validate(raw)
+    except ValidationError as error:
+        return None, _validation_issues(error, row_number)
+    first_row = first_row_for_ticker.setdefault(holding.ticker, row_number)
+    if first_row != row_number:
+        return None, [
+            ImportIssue(
+                row=row_number,
+                field="ticker",
+                message=f"Duplicate ticker {holding.ticker} (first seen on row {first_row})",
+            )
+        ]
+    return holding, []
+
+
 def parse_holdings_csv(data: str | bytes) -> tuple[list[BalanceHolding], list[ImportIssue]]:
     """Return validated holdings in file order and every row/field error found."""
     if isinstance(data, bytes):
@@ -85,40 +118,10 @@ def parse_holdings_csv(data: str | bytes) -> tuple[list[BalanceHolding], list[Im
                 )
                 continue
             raw = dict(zip(CSV_COLUMNS, (cell.strip() for cell in row), strict=True))
-            row_errors: list[ImportIssue] = []
-            for column, value in raw.items():
-                if value == "":
-                    row_errors.append(
-                        ImportIssue(row=row_number, field=column, message="Value is required")
-                    )
-            if raw["ticker"]:
-                try:
-                    raw["ticker"] = normalize_ticker(raw["ticker"])
-                except ValueError as error:
-                    row_errors.append(
-                        ImportIssue(row=row_number, field="ticker", message=str(error))
-                    )
-            if row_errors:
-                errors.extend(row_errors)
-                continue
-            try:
-                holding = BalanceHolding.model_validate(raw)
-            except ValidationError as error:
-                errors.extend(_validation_issues(error, row_number))
-                continue
-            first_row = first_row_for_ticker.setdefault(holding.ticker, row_number)
-            if first_row != row_number:
-                errors.append(
-                    ImportIssue(
-                        row=row_number,
-                        field="ticker",
-                        message=(
-                            f"Duplicate ticker {holding.ticker} (first seen on row {first_row})"
-                        ),
-                    )
-                )
-                continue
-            holdings.append(holding)
+            holding, row_errors = _validate_row(raw, row_number, first_row_for_ticker)
+            errors.extend(row_errors)
+            if holding is not None:
+                holdings.append(holding)
     except csv.Error as error:
         errors.append(
             ImportIssue(row=reader.line_num or None, field=None, message=f"Malformed CSV: {error}")
@@ -169,6 +172,46 @@ def preview_csv_import(
 ) -> ImportPreview:
     """Validate the CSV plus cash/date and compare with the stored balance. Never writes."""
     holdings, errors = parse_holdings_csv(csv_data)
+    return _finish_preview(holdings, errors, cash, balance_date, db_path, source="CSV")
+
+
+MAX_MANUAL_ROWS = 100
+
+
+def preview_manual_balance(
+    rows: list[dict[str, str]],
+    *,
+    cash: str,
+    balance_date: str,
+    db_path: Path | None = None,
+) -> ImportPreview:
+    """Same validation and comparison as CSV, for rows edited in the UI (row = 1-based index)."""
+    errors: list[ImportIssue] = []
+    holdings: list[BalanceHolding] = []
+    if len(rows) > MAX_MANUAL_ROWS:
+        errors.append(ImportIssue(row=None, field=None, message="Too many rows"))
+        rows = []
+    first_row_for_ticker: dict[str, int] = {}
+    for index, row in enumerate(rows, start=1):
+        raw = {column: str(row.get(column, "") or "").strip() for column in CSV_COLUMNS}
+        if not any(raw.values()):
+            continue  # an empty row in the editor is ignored
+        holding, row_errors = _validate_row(raw, index, first_row_for_ticker)
+        errors.extend(row_errors)
+        if holding is not None:
+            holdings.append(holding)
+    return _finish_preview(holdings, errors, cash, balance_date, db_path, source="input")
+
+
+def _finish_preview(
+    holdings: list[BalanceHolding],
+    errors: list[ImportIssue],
+    cash: str,
+    balance_date: str,
+    db_path: Path | None,
+    *,
+    source: str,
+) -> ImportPreview:
     balance: BalanceInput | None = None
     try:
         candidate = BalanceInput.model_validate(
@@ -199,7 +242,7 @@ def preview_csv_import(
                 ImportIssue(
                     row=None,
                     field=None,
-                    message="CSV has no holdings; saving would leave only cash",
+                    message=f"{source} has no holdings; saving would leave only cash",
                 )
             )
         if len(balance.holdings) > SUGGESTED_MAX_HOLDINGS:
@@ -217,7 +260,7 @@ def preview_csv_import(
                 ImportIssue(
                     row=None,
                     field=None,
-                    message="Saving removes holdings not in the CSV: " + ", ".join(removed),
+                    message=f"Saving removes holdings not in the {source}: " + ", ".join(removed),
                 )
             )
     return ImportPreview(
