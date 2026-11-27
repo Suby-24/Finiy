@@ -3,7 +3,7 @@
 No network calls: prices must already be in the cache (refreshed or entered manually).
 """
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
@@ -22,6 +22,15 @@ from app.services.tickers import normalize_ticker
 _PCT = Decimal("0.0001")
 _TWO = Decimal("0.01")
 TOP_N = 3
+
+
+def pnl_rate(pnl: Decimal, cost: Decimal) -> Decimal | None:
+    """Agreed rule: rounded P&L / rounded cost x 100, 2 dp ROUND_HALF_UP; None if cost is 0."""
+    if cost <= 0:
+        return None
+    with localcontext() as context:
+        context.prec = 60
+        return (pnl / cost * 100).quantize(_TWO, rounding=ROUND_HALF_UP)
 
 
 def parse_limit(value: str) -> Decimal:
@@ -142,7 +151,8 @@ def build_portfolio_report(
     if manual:
         notes.append("Manually entered prices used for: " + ", ".join(manual))
 
-    valuation = conc = limit_report = None
+    valuation = conc = limit_report = total_rate = None
+    position_rates: dict = {}
     status = "incomplete"
     if missing:
         notes.append("Valuation not completed; no price for: " + ", ".join(missing))
@@ -168,6 +178,10 @@ def build_portfolio_report(
             )
         )
         conc = concentration(valuation)
+        total_rate = pnl_rate(valuation.unrealized_pnl, valuation.total_cost_basis)
+        position_rates = {
+            p.ticker: pnl_rate(p.unrealized_pnl, p.cost_basis) for p in valuation.positions
+        }
         limit_report = check_weight_limits(valuation, weight_limits, default_limit)
 
     return PortfolioReport(
@@ -179,6 +193,8 @@ def build_portfolio_report(
         price_dates=price_dates,
         mixed_price_dates=len(price_dates) > 1,
         valuation=valuation,
+        pnl_rate_pct=total_rate,
+        position_pnl_rates=position_rates,
         concentration=conc,
         weight_limits=limit_report,
         notes=notes,

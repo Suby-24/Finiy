@@ -1,12 +1,13 @@
 """Explicit, on-request price refresh into the local cache. No schedules or background jobs."""
 
 from collections.abc import Iterable
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import Protocol
 
 from app.providers.massive import ProviderError, ProviderRateLimited
 from app.schemas.market import PriceQuote, TickerPriceResult
-from app.services.market_cache import latest_price, store_price
+from app.services.market_cache import latest_price, previous_price, store_price
 from app.services.tickers import normalize_ticker
 
 
@@ -46,3 +47,30 @@ def refresh_prices(
         store_price(db_path, quote)
         results.append(TickerPriceResult(ticker=ticker, status="updated", quote=quote))
     return results
+
+
+def price_overview(db_path: Path, tickers: Iterable[str]) -> list[dict]:
+    """Latest and previous cached price per ticker, with change. Dates are always included."""
+    rows = []
+    for raw in tickers:
+        ticker = normalize_ticker(raw)
+        latest = latest_price(db_path, ticker)
+        previous = previous_price(db_path, ticker) if latest else None
+        change = change_pct = None
+        if latest and previous:
+            change = latest.price - previous.price
+            with localcontext() as context:
+                context.prec = 60
+                change_pct = (change / previous.price * 100).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+        rows.append(
+            {
+                "ticker": ticker,
+                "latest": latest.model_dump(mode="json") if latest else None,
+                "previous": previous.model_dump(mode="json") if previous else None,
+                "change": str(change) if change is not None else None,
+                "change_pct": str(change_pct) if change_pct is not None else None,
+            }
+        )
+    return rows

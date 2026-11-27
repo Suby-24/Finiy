@@ -60,6 +60,9 @@ class PortfolioReport(BaseModel):
     mixed_price_dates: bool
     # valuation.as_of is the EARLIEST price date used; see prices[] for each ticker's date.
     valuation: ValuationResponse | None
+    # P&L / cost basis x 100, 2 dp ROUND_HALF_UP; None when cost is 0. Cash excluded.
+    pnl_rate_pct: Decimal | None = None
+    position_pnl_rates: dict[str, Decimal | None] = {}
     concentration: Concentration | None
     weight_limits: WeightLimitReport | None
     notes: list[str]

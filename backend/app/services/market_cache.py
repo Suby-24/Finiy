@@ -25,6 +25,9 @@ _SCHEMA = (
     "title TEXT NOT NULL, description TEXT, content_scope TEXT NOT NULL, publisher TEXT, "
     "url TEXT NOT NULL, published_at TEXT NOT NULL, fetched_at TEXT NOT NULL, "
     "PRIMARY KEY (source, provider_id))",
+    "CREATE TABLE IF NOT EXISTS refresh_log ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, "
+    "requested TEXT NOT NULL, succeeded TEXT NOT NULL, failed TEXT NOT NULL, note TEXT)",
     "CREATE TABLE IF NOT EXISTS news_fetches ("
     "ticker TEXT NOT NULL, source TEXT NOT NULL, window_start TEXT NOT NULL, "
     "window_end TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (ticker, source))",
@@ -121,6 +124,70 @@ def latest_price(db_path: Path, ticker: str) -> PriceQuote | None:
             (normalize_ticker(ticker),),
         ).fetchone()
     return _row_to_quote(row) if row else None
+
+
+def previous_price(db_path: Path, ticker: str) -> PriceQuote | None:
+    """Most recent price on a trading date earlier than the latest price's date."""
+    latest = latest_price(db_path, ticker)
+    if latest is None:
+        return None
+    with closing(_connect(Path(db_path))) as connection:
+        row = connection.execute(
+            "SELECT * FROM prices WHERE ticker = ? AND price_date < ? "
+            "ORDER BY price_date DESC, fetched_at DESC LIMIT 1",
+            (latest.ticker, latest.price_date.isoformat()),
+        ).fetchone()
+    return _row_to_quote(row) if row else None
+
+
+def add_refresh_log(
+    db_path: Path,
+    kind: str,
+    *,
+    requested: list[str],
+    succeeded: list[str],
+    failed: list[str],
+    note: str | None = None,
+    at: datetime | None = None,
+) -> None:
+    """Record an explicit refresh or manual entry. Tickers only; never keys or holdings."""
+    with closing(_connect(_require(db_path))) as connection, connection:
+        connection.execute(
+            "INSERT INTO refresh_log (at, kind, requested, succeeded, failed, note) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                (at or datetime.now(UTC)).astimezone(UTC).isoformat(),
+                kind,
+                json.dumps(requested),
+                json.dumps(succeeded),
+                json.dumps(failed),
+                note,
+            ),
+        )
+
+
+def list_refresh_log(db_path: Path, limit: int = 20) -> list[dict]:
+    db_path = Path(db_path)
+    if not db_path.exists():
+        return []
+    with closing(_connect(db_path)) as connection:
+        try:
+            rows = connection.execute(
+                "SELECT * FROM refresh_log ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return []  # cache created before the log table existed
+    return [
+        {
+            "at": row["at"],
+            "kind": row["kind"],
+            "requested": json.loads(row["requested"]),
+            "succeeded": json.loads(row["succeeded"]),
+            "failed": json.loads(row["failed"]),
+            "note": row["note"],
+        }
+        for row in rows
+    ]
 
 
 def latest_prices(db_path: Path, tickers: Iterable[str]) -> dict[str, PriceQuote | None]:
