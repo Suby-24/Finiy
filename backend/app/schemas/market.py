@@ -6,7 +6,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-PriceSource = Literal["massive", "manual"]
+# "demo" marks synthetic demo-mode data; it is never real market data.
+PriceSource = Literal["massive", "manual", "demo"]
 
 
 class PriceQuote(BaseModel):
@@ -52,7 +53,7 @@ class NewsItem(BaseModel):
     publisher: str | None
     url: str
     published_at: AwareDatetime
-    source: Literal["massive"]
+    source: Literal["massive", "demo"]
     fetched_at: AwareDatetime
 
 
