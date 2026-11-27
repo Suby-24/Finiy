@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import settings
 from app.api.errors import ApiError
+from app.api.limits import limits_json
 from app.config import Settings
 from app.services.balance_store import load_balance
 from app.services.market_cache import (
@@ -39,8 +40,7 @@ def report(cfg: Settings = Depends(settings)) -> dict:
 
 
 def cfg_limits(cfg: Settings) -> dict:
-    # Replaced by stored limits once the limits store exists.
-    return {"default_pct": None, "per_ticker": {}}
+    return limits_json(cfg)
 
 
 @router.get("/prices")

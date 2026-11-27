@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from app.api import balance, market, status
+from app.api import balance, limits, market, status
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
 from app.api.previews import PreviewStore
 from app.api.security import LocalAccessMiddleware
@@ -53,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(status.router)
     app.include_router(balance.router)
     app.include_router(market.router)
+    app.include_router(limits.router)
     return app
 
 

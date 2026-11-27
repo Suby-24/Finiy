@@ -123,6 +123,16 @@ def backup_balance_db(db_path: Path, backup_path: Path) -> Path:
     return backup_path
 
 
+def new_backup_path(db_path: Path) -> Path:
+    """Unique path in the backups folder next to the database."""
+    db_path = Path(db_path)
+    return (
+        db_path.parent
+        / "backups"
+        / f"{db_path.stem}_{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}_{uuid4().hex}.sqlite3"
+    )
+
+
 def save_balance(
     db_path: Path,
     balance: BalanceInput,
@@ -141,11 +151,7 @@ def save_balance(
     with closing(_connect_existing(db_path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         _read_balance(connection)
-        backup_path = (
-            db_path.parent
-            / "backups"
-            / (f"{db_path.stem}_{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}_{uuid4().hex}.sqlite3")
-        )
+        backup_path = new_backup_path(db_path)
         # A separate read connection backs up the old committed state while this
         # connection holds the writer reservation, before any rows are changed.
         backup_balance_db(db_path, backup_path)
