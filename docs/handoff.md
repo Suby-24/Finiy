@@ -59,7 +59,7 @@
 
 ## LLM 공급자: Google Gemini 무료 등급 검토 (2026-11-27)
 
-사용자 결정: Gemini를 채팅 비서(오케스트레이터)의 LLM으로 사용, 무료 등급만 사용(모든 API 무료 원칙), 키는 환경변수 `GEMINI_API_KEY`(사용자가 직접 발급). **전송 데이터 범위는 미정.** 구현·실제 호출은 아직 승인 전이다.
+사용자 결정: Gemini를 채팅 비서(오케스트레이터)의 LLM으로 사용, 무료 등급만 사용(모든 API 무료 원칙), 키는 환경변수 `GEMINI_API_KEY`(사용자가 직접 발급). **전송 범위: 도구 선택만 맡긴다** — Gemini에는 채팅 문장과 도구 목록만 보내고, 자산 수치·도구 결과는 보내지 않는다. 결과는 앱이 로컬에서 표·문장으로 보여 준다. 채팅에 금액을 직접 쓰지 않도록 화면에서 안내한다. 도구 계층·오케스트레이터 설계와 구현·실제 호출은 아직 승인 전이다.
 
 공식 문서 확인(aistudio.google.com/docs: pricing, rate-limits, terms(2026-03-23 시행), models, function-calling, api-key):
 - 무료 등급은 결제 등록 없이 사용 가능. 무료 모델 예: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.8-flash, gemini-4-hydrogen. gemini-2.5 계열은 2026-12-01 다른 모델로 전환.
