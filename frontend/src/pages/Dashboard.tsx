@@ -3,8 +3,9 @@ import { Badge, Card, Notice, PageHeader, Stat } from "../components/ui";
 import { formatPct, formatSignedPct, formatSignedUsd, formatUsd, pnlTone } from "../lib/format";
 import { balance, summarize, weightLimits } from "../mock/data";
 
-const COLORS = ["#2f5bea", "#14a39a", "#f0a020", "#8b5cf6", "#e4572e", "#64748b"];
-const CASH_COLOR = "#cbd5e1";
+// Neutral categorical palette: avoids pure red/blue so it never reads as gain/loss.
+const COLORS = ["#4f46e5", "#14a39a", "#e0a020", "#a855f7", "#64748b", "#0ea5e9"];
+const CASH_COLOR = "var(--cash)";
 
 export default function Dashboard() {
   const s = summarize();

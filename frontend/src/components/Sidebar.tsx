@@ -1,3 +1,5 @@
+import { type ThemeChoice, useTheme } from "../lib/theme";
+
 export type PageId = "dashboard" | "balance" | "market" | "chat";
 
 export const PAGES: { id: PageId; label: string; icon: string }[] = [
@@ -7,7 +9,14 @@ export const PAGES: { id: PageId; label: string; icon: string }[] = [
   { id: "chat", label: "채팅", icon: "✦" },
 ];
 
+const THEMES: { id: ThemeChoice; label: string }[] = [
+  { id: "auto", label: "자동" },
+  { id: "light", label: "밝게" },
+  { id: "dark", label: "어둡게" },
+];
+
 export default function Sidebar({ current }: { current: PageId }) {
+  const [theme, setTheme] = useTheme();
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -30,6 +39,13 @@ export default function Sidebar({ current }: { current: PageId }) {
       <div className="sidebar-foot">
         <div className="status-dot" /> 127.0.0.1 · 로컬 실행
         <div className="muted small">USD · 미국 주식/ETF</div>
+        <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
+          {THEMES.map((t) => (
+            <button key={t.id} role="radio" aria-checked={theme === t.id} className={theme === t.id ? "active" : ""} onClick={() => setTheme(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
     </aside>
   );

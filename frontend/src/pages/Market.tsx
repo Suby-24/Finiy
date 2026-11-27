@@ -1,6 +1,8 @@
 import { Badge, Card, Notice, PageHeader } from "../components/ui";
-import { formatDateTime, formatUsd } from "../lib/format";
-import { news, positions } from "../mock/data";
+import { formatDateTime, formatSignedPct, formatSignedUsd, formatUsd, pnlTone } from "../lib/format";
+import { news, positions, previousPrices, refreshLog } from "../mock/data";
+
+const LOG_LABEL = { price: "가격", news: "뉴스", manual: "직접 입력" } as const;
 
 export default function Market() {
   const tickers = positions.map((p) => p.ticker);
@@ -23,6 +25,7 @@ export default function Market() {
               <th>종목</th>
               <th className="num">가격</th>
               <th>기준일 (거래일)</th>
+              <th className="num">직전 가격 대비</th>
               <th>출처</th>
               <th>수집 시각</th>
               <th />
@@ -34,6 +37,24 @@ export default function Market() {
                 <td className="ticker">{p.ticker}</td>
                 <td className="num">{formatUsd(p.price)}</td>
                 <td>{p.priceDate}</td>
+                <td className="num">
+                  {(() => {
+                    const prev = previousPrices[p.ticker];
+                    if (!prev) return <span className="muted">—</span>;
+                    const diff = p.price - prev.price;
+                    const tone = pnlTone(diff);
+                    return (
+                      <>
+                        <span className={tone ? `tone-${tone}` : "muted"}>
+                          {formatSignedUsd(diff)} ({formatSignedPct((diff / prev.price) * 100)})
+                        </span>
+                        <div className="muted small">
+                          {formatUsd(prev.price)} · {prev.priceDate} 대비
+                        </div>
+                      </>
+                    );
+                  })()}
+                </td>
                 <td>
                   <Badge tone={p.source === "manual" ? "warn" : "neutral"}>{p.source === "manual" ? "수동 입력" : "Massive"}</Badge>
                 </td>
@@ -48,7 +69,7 @@ export default function Market() {
             <tr>
               <td className="ticker">QQQ</td>
               <td className="num muted">—</td>
-              <td colSpan={3}>
+              <td colSpan={4}>
                 <Badge tone="bad">가격 없음</Badge> <span className="muted small">조회 실패 · 평가를 완료할 수 없습니다</span>
               </td>
               <td className="num">
@@ -59,6 +80,19 @@ export default function Market() {
             </tr>
           </tbody>
         </table>
+      </Card>
+
+      <Card title="최근 갱신 기록" extra={<span className="muted small">요청할 때만 갱신 · 자동 갱신 없음</span>}>
+        <ul className="log-list">
+          {refreshLog.map((e) => (
+            <li key={e.at}>
+              <Badge tone={e.kind === "manual" ? "warn" : "info"}>{LOG_LABEL[e.kind]}</Badge>
+              <span>{e.summary}</span>
+              {e.failed.length > 0 && <Badge tone="bad">실패: {e.failed.join(", ")}</Badge>}
+              <span className="muted small log-time">{formatDateTime(e.at)}</span>
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <Card

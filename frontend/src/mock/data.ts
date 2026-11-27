@@ -26,6 +26,27 @@ export const positions: Position[] = [
   { ticker: "NVDA", quantity: 8, averageCost: 95, price: 140, priceDate: "2026-11-25", source: "manual", fetchedAt: "2026-11-26T22:10:00Z" },
 ];
 
+// Previous cached price per ticker (synthetic), used for "change vs previous price".
+export const previousPrices: Record<string, { price: number; priceDate: string }> = {
+  VOO: { price: 505.2, priceDate: "2026-11-25" },
+  AAPL: { price: 192.5, priceDate: "2026-11-25" },
+  MSFT: { price: 415, priceDate: "2026-11-25" },
+  NVDA: { price: 133.4, priceDate: "2026-11-21" },
+};
+
+export interface RefreshLogEntry {
+  at: string;
+  kind: "price" | "news" | "manual";
+  summary: string;
+  failed: string[];
+}
+
+export const refreshLog: RefreshLogEntry[] = [
+  { at: "2026-11-27T09:00:00Z", kind: "price", summary: "가격 갱신 · 4종목 요청, 3종목 성공", failed: ["NVDA"] },
+  { at: "2026-11-26T22:10:00Z", kind: "manual", summary: "NVDA 가격 직접 입력 ($140.00, 2026-11-25)", failed: [] },
+  { at: "2026-11-26T21:30:00Z", kind: "news", summary: "뉴스 갱신 · 최근 7일, 4종목, 기사 4건", failed: [] },
+];
+
 export const weightLimits = { default: 25 as number | null, perTicker: {} as Record<string, number> };
 
 export function summarize() {
