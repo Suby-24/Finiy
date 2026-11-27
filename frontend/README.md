@@ -1,6 +1,6 @@
-# 프런트엔드 (디자인 시안)
+# 프런트엔드
 
-React 18 + TypeScript + Vite 8 + Recharts + Pretendard로 만든 로컬 화면의 **디자인 시안**입니다. 화면의 숫자·기사는 모두 `src/mock/data.ts`의 합성 예시이며 백엔드와 아직 연결되지 않았습니다. 버튼과 입력은 비활성 상태입니다.
+React 18 + TypeScript + Vite 8 + Recharts + Pretendard로 만든 로컬 화면입니다. `src/api/`를 통해 로컬 FastAPI(`/api/*`)에 연결됩니다. 합성 데이터는 백엔드 데모 모드(`scripts/dev.sh --demo`)가 제공합니다. 채팅 화면은 아직 자리만 있습니다.
 
 ## 사용자와 정한 사항 (2026-11-27)
 
@@ -37,7 +37,8 @@ React 18 + TypeScript + Vite 8 + Recharts + Pretendard로 만든 로컬 화면�
 ```sh
 cd frontend
 npm install        # package-lock.json 기준
-npm run dev        # http://127.0.0.1:5173 (루프백 전용)
+npm run dev        # http://127.0.0.1:5173 (루프백 전용, /api는 127.0.0.1:8000으로 전달)
+# 백엔드까지 함께 실행하려면 프로젝트 루트에서 scripts/dev.sh [--demo]
 npm run build      # 타입 검사 + 빌드
 ```
 
@@ -48,6 +49,6 @@ npm run build      # 타입 검사 + 빌드
 | `src/App.tsx` | 사이드바 레이아웃과 해시 기반 화면 전환 |
 | `src/components/Sidebar.tsx`, `ui.tsx` | 메뉴, 카드·배지·통계·알림 공통 컴포넌트 |
 | `src/pages/` | `Dashboard`, `Balance`, `Market`, `Chat` |
-| `src/mock/data.ts` | 합성 예시 데이터 |
+| `src/api/` | API 클라이언트·응답 타입·`useApi`·갱신 작업 폴링 |
 | `src/lib/format.ts` | 금액·비중·날짜 표시 형식 |
 | `src/styles.css` | 색·간격 CSS 변수와 레이아웃 |
