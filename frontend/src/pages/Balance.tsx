@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Badge, Card, Notice, PageHeader } from "../components/ui";
 import { formatUsd } from "../lib/format";
 import { balance, positions } from "../mock/data";
@@ -17,10 +18,90 @@ const CHANGE_LABEL: Record<string, [string, "neutral" | "good" | "bad" | "warn" 
   removed: ["제거", "bad"],
 };
 
-export default function Balance() {
+function CsvInput() {
   return (
     <>
-      <PageHeader title="잔고 · CSV 가져오기" subtitle="현재 잔고 1개를 저장합니다. 가져오기는 미리보기 후 확인을 거쳐 전체 교체됩니다." />
+      <div className="dropzone">
+        <div className="dropzone-icon">⇪</div>
+        <div>CSV 파일을 끌어다 놓거나 선택하세요</div>
+        <div className="muted small">
+          헤더 고정: <code>ticker,quantity,average_cost</code>
+        </div>
+      </div>
+      <div className="form-row">
+        <label>
+          현금 (USD)
+          <input type="text" placeholder="예: 1500.00" disabled />
+        </label>
+        <label>
+          잔고 기준일
+          <input type="date" disabled />
+        </label>
+      </div>
+    </>
+  );
+}
+
+function DirectEdit() {
+  const rows = [
+    ...positions.map((p) => ({ ticker: p.ticker, quantity: String(p.quantity), cost: p.averageCost.toFixed(2), error: "" })),
+    { ticker: "QQQ", quantity: "abc", cost: "480.00", error: "수량은 0보다 큰 숫자여야 합니다" },
+  ];
+  return (
+    <>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th>종목</th>
+            <th className="num">수량</th>
+            <th className="num">평균 매수가 (USD)</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.ticker} className={r.error ? "row-error" : ""}>
+              <td>
+                <input className="cell-input text" defaultValue={r.ticker} disabled />
+              </td>
+              <td>
+                <input className="cell-input" defaultValue={r.quantity} disabled />
+                {r.error && <div className="field-error">{r.error}</div>}
+              </td>
+              <td>
+                <input className="cell-input" defaultValue={r.cost} disabled />
+              </td>
+              <td className="num">
+                <button className="link-btn" disabled>
+                  삭제
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="link-btn" disabled>
+        + 종목 추가
+      </button>
+      <div className="form-row">
+        <label>
+          현금 (USD)
+          <input type="text" defaultValue="1500.00" disabled />
+        </label>
+        <label>
+          잔고 기준일
+          <input type="date" defaultValue={balance.balanceDate} disabled />
+        </label>
+      </div>
+    </>
+  );
+}
+
+export default function Balance() {
+  const [mode, setMode] = useState<"csv" | "edit">("csv");
+  return (
+    <>
+      <PageHeader title="잔고 · CSV 가져오기" subtitle="현재 잔고 1개를 저장합니다. CSV 가져오기와 직접 편집 모두 미리보기 후 확인을 거쳐 전체 교체됩니다." />
 
       <div className="grid-2">
         <Card title="현재 저장된 잔고" extra={<span className="muted small">저장 시각 {balance.updatedAt.replace("T", " ").replace("Z", " UTC")}</span>}>
@@ -52,24 +133,17 @@ export default function Balance() {
           </table>
         </Card>
 
-        <Card title="1. CSV 선택과 입력">
-          <div className="dropzone">
-            <div className="dropzone-icon">⇪</div>
-            <div>CSV 파일을 끌어다 놓거나 선택하세요</div>
-            <div className="muted small">
-              헤더 고정: <code>ticker,quantity,average_cost</code>
-            </div>
+        <Card title="1. 새 잔고 입력">
+          <div className="tabs" role="tablist">
+            <button className={`tab${mode === "csv" ? " active" : ""}`} onClick={() => setMode("csv")}>
+              CSV 가져오기
+            </button>
+            <button className={`tab${mode === "edit" ? " active" : ""}`} onClick={() => setMode("edit")}>
+              직접 편집
+            </button>
           </div>
-          <div className="form-row">
-            <label>
-              현금 (USD)
-              <input type="text" placeholder="예: 1500.00" disabled />
-            </label>
-            <label>
-              잔고 기준일
-              <input type="date" disabled />
-            </label>
-          </div>
+          {mode === "csv" ? <CsvInput /> : <DirectEdit />}
+          <p className="muted small">두 방식 모두 같은 미리보기 → 확인 → 전체 교체 저장 단계를 거칩니다.</p>
           <button className="btn btn-primary" disabled>
             미리보기
           </button>

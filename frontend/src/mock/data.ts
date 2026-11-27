@@ -32,7 +32,9 @@ export function summarize() {
   const rows = positions.map((p) => {
     const marketValue = p.quantity * p.price;
     const costBasis = p.quantity * p.averageCost;
-    return { ...p, marketValue, costBasis, pnl: marketValue - costBasis };
+    const pnl = marketValue - costBasis;
+    // P&L rate = P&L / cost basis x 100 (agreed rule; display-only here). Zero cost -> null.
+    return { ...p, marketValue, costBasis, pnl, pnlRate: costBasis > 0 ? (pnl / costBasis) * 100 : null };
   });
   const securities = rows.reduce((s, r) => s + r.marketValue, 0);
   const cost = rows.reduce((s, r) => s + r.costBasis, 0);
@@ -47,12 +49,14 @@ export function summarize() {
     cost,
     total,
     pnl: securities - cost,
+    pnlRate: cost > 0 ? ((securities - cost) / cost) * 100 : null,
     cashWeight: (balance.cash / total) * 100,
     top3: ranked.slice(0, 3).reduce((s, r) => s + r.weight, 0),
     largest: ranked[0],
     hhi,
     effective: 10000 / hhi,
     dates,
+    exceeded: weightLimits.default === null ? [] : withWeights.filter((r) => r.weight > (weightLimits.perTicker[r.ticker] ?? weightLimits.default!)),
   };
 }
 

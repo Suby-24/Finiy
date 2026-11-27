@@ -21,3 +21,11 @@ export const formatDateTime = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+/** Korean convention: gain red ("up"), loss blue ("down"). */
+export const pnlTone = (value: number): "up" | "down" | undefined =>
+  value > 0 ? "up" : value < 0 ? "down" : undefined;
+
+/** Signed percentage, 2 decimals. Null (zero cost) shows as a dash. */
+export const formatSignedPct = (value: number | null) =>
+  value === null ? "—" : `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}%`;

@@ -26,17 +26,20 @@ export function Card({ title, extra, children, className = "" }: { title?: strin
   );
 }
 
-type Tone = "neutral" | "good" | "bad" | "warn" | "info";
+export type Tone = "neutral" | "good" | "bad" | "warn" | "info" | "up" | "down";
 
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: ReactNode; tone?: Tone }) {
+export function Stat({ label, value, hint, tone, aside }: { label: string; value: string; hint?: ReactNode; tone?: Tone; aside?: ReactNode }) {
   return (
     <div className="stat">
       <div className="stat-label">{label}</div>
-      <div className={`stat-value${tone ? ` tone-${tone}` : ""}`}>{value}</div>
+      <div className="stat-value-row">
+        <div className={`stat-value${tone ? ` tone-${tone}` : ""}`}>{value}</div>
+        {aside}
+      </div>
       {hint && <div className="stat-hint">{hint}</div>}
     </div>
   );
