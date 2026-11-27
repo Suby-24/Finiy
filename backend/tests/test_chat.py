@@ -1,0 +1,188 @@
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from app.agent.gemini import GeminiClient, GeminiNotConfigured
+from app.demo import seed
+from app.schemas.market import PriceQuote
+from tests.api_helpers import ApiClient
+
+
+class FakeGemini:
+    """Captures exactly what would be sent to Gemini; returns scripted responses. No network."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.sent: list[dict] = []
+
+    def post(self, url, headers, body, timeout):
+        self.sent.append(json.loads(body))
+        response = self.responses.pop(0)
+        if isinstance(response, int):
+            return response, b"{}"
+        return 200, json.dumps(response).encode()
+
+    def factory(self):
+        return GeminiClient(api_key="test-key", model="fake-model", http_post=self.post)
+
+
+def call(name, **args):
+    return {"type": "function_call", "id": name, "name": name, "arguments": args}
+
+
+@pytest.fixture
+def api(tmp_path: Path) -> ApiClient:
+    settings = seed(tmp_path / "demo")
+    return ApiClient(settings.data_dir, demo=False)
+
+
+def use(api, fake):
+    api.app.state.gemini_factory = fake.factory
+    return fake
+
+
+def chat(api, message):
+    return api.post("/api/chat", json={"message": message})
+
+
+def test_read_tool_runs_locally_and_results_not_sent(api) -> None:
+    fake = use(api, FakeGemini({"steps": [call("get_portfolio_report")]}))
+    body = chat(api, "내 포트폴리오 평가해줘").json()
+    assert [r["tool"] for r in body["results"]] == ["get_portfolio_report"]
+    assert body["results"][0]["data"]["report"]["status"] == "complete"
+    assert body["pending"] == [] and body["error"] is None
+    # Exactly one Gemini call, carrying no stored values.
+    assert len(fake.sent) == 1
+    sent = json.dumps(fake.sent[0], ensure_ascii=False)
+    for secret in ("1500", "420", "8730", "510", "29.21"):
+        assert secret not in sent
+
+
+def test_numbers_masked_before_sending(api) -> None:
+    fake = use(api, FakeGemini({"steps": [call("get_balance")]}))
+    body = chat(api, "현금 $1,500 있고 NVDA 10주 있어. 잔고 보여줘").json()
+    assert body["masked_count"] == 2
+    assert "[금액]" in body["sent_text"] and "[수량]" in body["sent_text"]
+    sent = fake.sent[0]["input"]
+    assert "1,500" not in sent and "10주" not in sent
+    run = api.get("/api/chat/runs").json()["runs"][0]
+    assert run["original_text"].startswith("현금 $1,500")  # original stays local only
+
+
+def test_history_contains_masked_text_and_tool_names_only(api) -> None:
+    fake = use(
+        api, FakeGemini({"steps": [call("get_portfolio_report")]}, {"steps": [call("get_news")]})
+    )
+    chat(api, "평가해줘 $2,000")
+    chat(api, "그럼 뉴스는?")
+    second = fake.sent[1]["input"]
+    assert "평가해줘 [금액] -> get_portfolio_report" in second
+    assert "2,000" not in second and "8730" not in second
+    assert second.endswith("Current request: 그럼 뉴스는?")
+
+
+def test_text_only_answer_returned_as_general(api) -> None:
+    use(api, FakeGemini({"steps": [{"type": "text", "text": "가능한 요청 예시를 알려드릴게요."}]}))
+    body = chat(api, "안녕").json()
+    assert body["text"] == "가능한 요청 예시를 알려드릴게요." and body["results"] == []
+
+
+def test_unknown_tool_bad_args_and_too_many_calls_rejected(api) -> None:
+    calls = [
+        call("save_balance", cash="0"),
+        call("get_news", days=99),
+        call("get_balance"),
+        call("get_balance"),
+    ]
+    use(api, FakeGemini({"steps": calls}))
+    body = chat(api, "다 해줘").json()
+    statuses = [s["status"] for s in body["steps"]]
+    assert "rejected" in statuses and "skipped" in statuses
+    assert [r["tool"] for r in body["results"]] == ["get_balance"]  # 4th call ignored
+
+
+def test_external_tool_needs_confirmation(api) -> None:
+    use(api, FakeGemini({"steps": [call("refresh_prices", tickers=["voo"])]}))
+
+    class Provider:
+        def previous_close(self, ticker):
+            from datetime import UTC, date, datetime
+
+            return PriceQuote(
+                ticker=ticker,
+                price=Decimal("1"),
+                price_date=date(2026, 11, 26),
+                source="massive",
+                fetched_at=datetime.now(UTC),
+            )
+
+    started = []
+    api.app.state.provider_factory = lambda: started.append(1) or Provider()
+    body = chat(api, "가격 갱신해줘").json()
+    assert body["results"] == [] and body["pending"][0]["tool"] == "refresh_prices"
+    assert started == []  # nothing external until confirmed
+    action_id = body["pending"][0]["action_id"]
+    assert (
+        api.post("/api/chat/confirm", json={"action_id": action_id, "confirm": 1}).status_code
+        == 422
+    )
+    job = api.post("/api/chat/confirm", json={"action_id": action_id, "confirm": True}).json()[
+        "job"
+    ]
+    done = api.app.state.jobs.wait(job["id"])
+    assert done["status"] == "succeeded" and started == [1]
+    again = api.post("/api/chat/confirm", json={"action_id": action_id, "confirm": True})
+    assert again.status_code == 404
+
+
+def test_external_confirm_blocked_in_demo(tmp_path) -> None:
+    settings = seed(tmp_path / "d")
+    demo = ApiClient(settings.data_dir, demo=True)
+    use(demo, FakeGemini({"steps": [call("refresh_news", days=7)]}))
+    action_id = chat(demo, "뉴스 새로 받아줘").json()["pending"][0]["action_id"]
+    response = demo.post("/api/chat/confirm", json={"action_id": action_id, "confirm": True})
+    assert response.json()["error"]["code"] == "demo_mode"
+
+
+def test_gemini_errors_reported(api) -> None:
+    use(api, FakeGemini(429, 500))
+    first = chat(api, "평가해줘").json()
+    assert "무료 한도" in first["error"]
+    assert "HTTP 500" in chat(api, "평가해줘").json()["error"]
+
+
+def test_not_configured_and_validation(api) -> None:
+    def missing():
+        raise GeminiNotConfigured("Set GEMINI_API_KEY")
+
+    api.app.state.gemini_factory = missing
+    assert chat(api, "평가").json()["error"]["code"] == "gemini_not_configured"
+    use(api, FakeGemini())
+    assert chat(api, "   ").status_code == 422
+    assert chat(api, "가" * 501).status_code == 422
+
+
+def test_daily_limit(api, monkeypatch) -> None:
+    monkeypatch.setenv("FINIY_GEMINI_DAILY_LIMIT", "1")
+    use(api, FakeGemini({"steps": []}, {"steps": []}))
+    assert chat(api, "하나").status_code == 200
+    response = chat(api, "둘")
+    assert response.status_code == 429 and response.json()["error"]["code"] == "daily_limit"
+    status = api.get("/api/chat/status").json()
+    assert status["used_today"] == 1 and status["daily_limit"] == 1
+
+
+def test_status_never_shows_key(api, monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "super-secret")
+    response = api.get("/api/chat/status")
+    assert response.json()["configured"] is True and "super-secret" not in response.text
+
+
+def test_chat_requires_local_origin(api) -> None:
+    use(api, FakeGemini({"steps": []}))
+    assert (
+        api.post("/api/chat", json={"message": "x"}, origin="https://evil.example").status_code
+        == 403
+    )

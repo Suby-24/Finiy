@@ -4,7 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from app.api import balance, limits, market, refresh, status
+from app.agent.gemini import GeminiClient
+from app.agent.orchestrator import new_history
+from app.api import balance, chat, limits, market, refresh, status
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
 from app.api.jobs import JobManager
 from app.api.previews import PreviewStore
@@ -22,6 +24,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.jobs = JobManager()
     # Real provider only when a refresh is requested; tests replace this factory.
     app.state.provider_factory = MassiveClient.from_env
+    # Gemini is created only when a chat message is sent; tests replace this factory.
+    app.state.gemini_factory = GeminiClient.from_env
+    app.state.chat_history = new_history()
     app.add_middleware(LocalAccessMiddleware)
     app.add_exception_handler(ApiError, api_error_handler)
 
@@ -60,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(market.router)
     app.include_router(limits.router)
     app.include_router(refresh.router)
+    app.include_router(chat.router)
     return app
 
 
