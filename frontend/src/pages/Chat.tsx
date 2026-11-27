@@ -1,22 +1,143 @@
-import { Badge, Card, PageHeader } from "../components/ui";
+import { useState } from "react";
+import { ApiFailure, api } from "../api/client";
+import type { ChatResponse, ChatResult, ChatStep, Job } from "../api/types";
+import { runJob, useApi } from "../api/useApi";
+import { Badge, Card, Notice, PageHeader } from "../components/ui";
+import { formatDateTime, formatPct, formatSignedPct, formatSignedUsd, formatUsd, n, pnlTone } from "../lib/format";
 
-const steps = [
-  { label: "요청 해석", meta: "0.4초" },
-  { label: "도구 선택: 포트폴리오 평가", meta: "읽기 전용" },
-  { label: "저장 잔고 + 캐시 가격 조회", meta: "로컬" },
-  { label: "결과 설명 작성", meta: "1.2초" },
-];
+type Message =
+  | { role: "user"; text: string }
+  | { role: "assistant"; response: ChatResponse }
+  | { role: "error"; text: string };
 
-function RunDetails({ open = false }: { open?: boolean }) {
+const SCREEN_LABEL = { dashboard: "자산 대시보드", balance: "잔고 · CSV 가져오기", market: "가격 · 뉴스" } as const;
+const REASON_LABEL: Record<string, string> = {
+  edit_balance: "잔고 변경은 채팅에서 하지 않습니다. 잔고 화면에서 미리보기 후 저장하세요.",
+  edit_limits: "비중 상한 변경은 대시보드 아래 '비중 상한 설정'에서 확인 후 저장하세요.",
+  manual_price: "가격 직접 입력은 가격 화면에서 할 수 있습니다.",
+  view: "",
+};
+const EXAMPLES = ["내 포트폴리오 평가해줘", "비중 상한 넘은 종목 있어?", "최근 뉴스 보여줘", "HHI가 뭐야?"];
+
+export default function Chat() {
+  const status = useApi(api.chatStatus);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const s = status.data;
+  const disabledReason = !s
+    ? "연결 확인 중"
+    : !s.configured
+      ? "GEMINI_API_KEY가 설정되지 않았습니다. 무료 키를 발급해 환경변수로 지정한 뒤 다시 실행하세요."
+      : s.used_today >= s.daily_limit
+        ? `오늘의 채팅 한도(${s.daily_limit}회)에 도달했습니다.`
+        : null;
+
+  const send = async (text: string) => {
+    const message = text.trim();
+    if (!message || busy) return;
+    setMessages((m) => [...m, { role: "user", text: message }]);
+    setInput("");
+    setBusy(true);
+    try {
+      const response = await api.chat(message);
+      setMessages((m) => [...m, { role: "assistant", response }]);
+    } catch (e) {
+      setMessages((m) => [...m, { role: "error", text: (e as ApiFailure).message }]);
+    } finally {
+      setBusy(false);
+      void status.reload();
+    }
+  };
+
   return (
-    <details className="run-details" open={open}>
-      <summary>실행 과정 {steps.length}단계 · 도구 1회</summary>
+    <>
+      <PageHeader
+        title="채팅"
+        subtitle="Gemini(무료)는 실행할 도구만 고릅니다. 자산 수치와 결과는 Gemini로 보내지 않고 이 컴퓨터에서 보여 줍니다."
+        actions={s && <Badge tone="info">{s.model} · 오늘 {s.used_today}/{s.daily_limit}</Badge>}
+      />
+      {disabledReason && s && <Notice tone="warn">{disabledReason}</Notice>}
+      <Card className="chat-card">
+        <div className="messages">
+          {messages.length === 0 && (
+            <div className="muted">
+              <p>예시 요청</p>
+              <div className="chips">
+                {EXAMPLES.map((e) => (
+                  <button key={e} className="chip" disabled={!!disabledReason} onClick={() => void send(e)}>{e}</button>
+                ))}
+              </div>
+              <p className="small">금액·수량 숫자는 자동으로 [금액]·[수량]으로 가려서 보냅니다. Gemini 무료 등급의 입력은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있습니다.</p>
+            </div>
+          )}
+          {messages.map((m, i) =>
+            m.role === "user" ? (
+              <div key={i} className="msg msg-user">{m.text}</div>
+            ) : m.role === "error" ? (
+              <div key={i} className="msg msg-confirm">{m.text}</div>
+            ) : (
+              <Answer key={i} response={m.response} />
+            ),
+          )}
+          {busy && <div className="msg msg-bot muted">도구를 고르는 중…</div>}
+        </div>
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(input);
+          }}
+        >
+          <input
+            type="text"
+            value={input}
+            maxLength={s?.max_chars ?? 500}
+            placeholder={disabledReason ?? "예: 내 포트폴리오 평가해줘"}
+            disabled={!!disabledReason || busy}
+            onChange={(e) => setInput(e.target.value)}
+          />
+          <button className="btn btn-primary" disabled={!!disabledReason || busy || !input.trim()}>보내기</button>
+        </form>
+      </Card>
+    </>
+  );
+}
+
+function Answer({ response }: { response: ChatResponse }) {
+  return (
+    <div className="msg msg-bot">
+      {response.masked_count > 0 && (
+        <div className="muted small">Gemini로 보낸 문장: “{response.sent_text}”</div>
+      )}
+      {response.error && <Notice tone="bad">{response.error}</Notice>}
+      {response.text && (
+        <div>
+          <Badge tone="neutral">자산 데이터 미포함 · 일반 답변</Badge>
+          <p style={{ margin: "6px 0 0" }}>{response.text}</p>
+        </div>
+      )}
+      {response.results.map((r, i) => <ResultCard key={i} result={r} />)}
+      {response.pending.map((p) => <PendingAction key={p.action_id} action={p} />)}
+      {!response.error && !response.text && response.results.length === 0 && response.pending.length === 0 && (
+        <p className="muted">맞는 기능을 찾지 못했습니다. 예: “내 포트폴리오 평가해줘”, “최근 뉴스 보여줘”</p>
+      )}
+      <RunDetails steps={response.steps} />
+    </div>
+  );
+}
+
+function RunDetails({ steps }: { steps: ChatStep[] }) {
+  const tone = { done: "step-done", pending: "step-running", failed: "step-failed", rejected: "step-failed", skipped: "" } as const;
+  return (
+    <details className="run-details">
+      <summary>실행 과정 {steps.length}단계</summary>
       <ol className="steps">
-        {steps.map((s) => (
-          <li key={s.label} className="step step-done">
+        {steps.map((s, i) => (
+          <li key={i} className={`step ${tone[s.status]}`}>
             <span className="step-dot" />
             {s.label}
-            <span className="step-meta">{s.meta}</span>
+            {s.detail && <span className="step-meta">{s.detail}</span>}
           </li>
         ))}
       </ol>
@@ -24,39 +145,141 @@ function RunDetails({ open = false }: { open?: boolean }) {
   );
 }
 
-export default function Chat() {
+function ResultCard({ result }: { result: ChatResult }) {
+  switch (result.kind) {
+    case "report": {
+      const r = result.data.report;
+      if (r.status === "no_balance") return <p>저장된 잔고가 없습니다. <a href="#/balance">잔고 입력하기</a></p>;
+      if (!r.valuation) return <p>가격이 없는 종목이 있어 평가를 완료하지 않았습니다: {r.missing_prices.join(", ")} <a href="#/market">가격 화면</a></p>;
+      const v = r.valuation;
+      const exceeded = (r.weight_limits?.checks ?? []).filter((c) => c.status === "exceeded");
+      const top = r.concentration?.top_holdings[0];
+      return (
+        <div className="result-card">
+          <strong>포트폴리오 평가</strong>
+          <dl className="kv">
+            <dt>총자산</dt><dd>{formatUsd(n(v.total_value))}</dd>
+            <dt>평가손익</dt>
+            <dd className={`tone-${pnlTone(n(v.unrealized_pnl)) ?? "neutral"}`}>
+              {formatSignedUsd(n(v.unrealized_pnl))} ({formatSignedPct(r.pnl_rate_pct === null ? null : n(r.pnl_rate_pct))})
+            </dd>
+            <dt>현금 비중</dt><dd>{formatPct(n(v.cash_weight_pct))}</dd>
+            <dt>최대 종목</dt><dd>{top ? `${top.ticker} ${formatPct(n(top.weight_pct))}` : "—"}</dd>
+            <dt>상한 초과</dt>
+            <dd>{r.weight_limits?.status === "not_set" ? "상한 미설정" : exceeded.length ? exceeded.map((c) => `${c.ticker}(${formatPct(n(c.weight_pct))} > ${c.limit_pct}%)`).join(", ") : "없음"}</dd>
+          </dl>
+          <div className="muted small">
+            가격 기준일 {r.price_dates.join(" ~ ")}{r.mixed_price_dates && " (종목마다 다름)"} · <a href="#/dashboard">대시보드에서 자세히</a>
+          </div>
+        </div>
+      );
+    }
+    case "balance": {
+      const b = result.data.balance;
+      if (!b) return <p>저장된 잔고가 없습니다.</p>;
+      return (
+        <div className="result-card">
+          <strong>저장된 잔고</strong> <span className="muted small">기준일 {b.balance_date}</span>
+          <table className="table compact">
+            <tbody>
+              {b.holdings.map((h) => (
+                <tr key={h.ticker}><td className="ticker">{h.ticker}</td><td className="num">{h.quantity}주</td><td className="num">{formatUsd(n(h.average_cost))}</td></tr>
+              ))}
+              <tr className="row-muted"><td>현금</td><td /><td className="num">{formatUsd(n(b.cash))}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    case "prices":
+      return (
+        <div className="result-card">
+          <strong>캐시된 가격</strong>
+          <table className="table compact">
+            <tbody>
+              {result.data.prices.map((p) => (
+                <tr key={p.ticker}>
+                  <td className="ticker">{p.ticker}</td>
+                  <td className="num">{p.latest ? formatUsd(n(p.latest.price)) : "가격 없음"}</td>
+                  <td>{p.latest?.price_date ?? ""}</td>
+                  <td className={`num tone-${pnlTone(n(p.change)) ?? "neutral"}`}>{p.change_pct !== null ? formatSignedPct(n(p.change_pct)) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.data.not_held.length > 0 && <div className="muted small">보유하지 않은 종목: {result.data.not_held.join(", ")}</div>}
+        </div>
+      );
+    case "news":
+      return (
+        <div className="result-card">
+          <strong>최근 {result.data.days}일 뉴스 (캐시)</strong>
+          {result.data.items.length === 0 ? (
+            <p className="muted">표시할 기사가 없습니다. 가격·뉴스 화면에서 갱신할 수 있습니다.</p>
+          ) : (
+            <ul className="news-list">
+              {result.data.items.slice(0, 5).map((item) => (
+                <li key={item.provider_id} className="news-item">
+                  <span className="muted small">{item.tickers.join(" · ")} · {formatDateTime(item.published_at)} · {item.content_scope === "title_only" ? "제목만" : "제목 + 제공 요약"}</span>
+                  <a className="news-title" href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    case "explain":
+      return (
+        <div className="result-card">
+          <strong>{result.data.title}</strong>
+          <p style={{ margin: "4px 0 0" }}>{result.data.text}</p>
+        </div>
+      );
+    case "screen":
+      return (
+        <div className="result-card">
+          {REASON_LABEL[result.data.reason] && <p style={{ margin: "0 0 6px" }}>{REASON_LABEL[result.data.reason]}</p>}
+          <a className="btn btn-small" href={`#/${result.data.screen}`}>{SCREEN_LABEL[result.data.screen]}로 이동</a>
+        </div>
+      );
+  }
+}
+
+function PendingAction({ action }: { action: ChatResponse["pending"][number] }) {
+  const [state, setState] = useState<"waiting" | "cancelled" | "running" | "done" | "failed">("waiting");
+  const [job, setJob] = useState<Job>();
+  const [error, setError] = useState<string>();
+
+  const approve = async () => {
+    setState("running");
+    try {
+      const finished = await runJob(() => api.confirmChat(action.action_id), api.job, setJob);
+      setState(finished.status === "succeeded" ? "done" : "failed");
+      if (finished.error) setError(finished.error);
+    } catch (e) {
+      setState("failed");
+      setError((e as ApiFailure).message);
+    }
+  };
+
   return (
-    <>
-      <PageHeader title="채팅" subtitle="자체 오케스트레이터가 도구를 실행하는 대화 화면 자리입니다." actions={<Badge tone="warn">오케스트레이터 미구현</Badge>} />
-      <Card className="chat-card">
-        <div className="messages">
-          <div className="msg msg-user">[예시] 내 포트폴리오에서 비중이 너무 큰 종목 있어?</div>
-          <div className="msg msg-bot">
-            [예시 응답] 저장된 잔고와 캐시 가격으로 평가했습니다. VOO 비중이 29.21%로 설정한 상한 25%를 넘습니다. 가격 기준일이 종목마다 달라 같은 시점 비교가 아닙니다.
-            <div className="msg-sources">근거: 포트폴리오 평가 도구 · 가격 기준일 2026-11-25 ~ 2026-11-26</div>
-            <RunDetails open />
-          </div>
-          <div className="msg msg-user">[예시] NVDA를 10주로 바꿔서 저장해줘</div>
-          <div className="msg msg-confirm">
-            <strong>확인 필요</strong>
-            <p>잔고 변경처럼 자산을 바꾸는 작업은 실행 전에 여기서 직접 승인합니다. [예시] NVDA 수량 8 → 10</p>
-            <div className="confirm-row">
-              <button className="btn" disabled>
-                취소
-              </button>
-              <button className="btn btn-primary" disabled>
-                승인
-              </button>
-            </div>
-          </div>
+    <div className="msg-confirm result-card">
+      <strong>확인 필요</strong>
+      <p>{action.label}</p>
+      {state === "waiting" && (
+        <div className="confirm-row">
+          <button className="btn" onClick={() => setState("cancelled")}>취소</button>
+          <button className="btn btn-primary" onClick={approve}>승인</button>
         </div>
-        <div className="composer">
-          <input type="text" placeholder="오케스트레이터 연결 후 사용할 수 있습니다" disabled />
-          <button className="btn btn-primary" disabled>
-            보내기
-          </button>
-        </div>
-      </Card>
-    </>
+      )}
+      {state === "cancelled" && <p className="muted">취소했습니다. 외부로 아무것도 보내지 않았습니다.</p>}
+      {(state === "running" || state === "done") && job && (
+        <>
+          <div className="small">{state === "done" ? "완료" : "진행 중"} · {job.done}/{job.total}</div>
+          <div className="progress"><span style={{ width: `${job.total ? (job.done / job.total) * 100 : 0}%` }} /></div>
+        </>
+      )}
+      {state === "failed" && <Notice tone="bad">{error ?? "실행 실패"}</Notice>}
+    </div>
   );
 }

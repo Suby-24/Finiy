@@ -1,4 +1,6 @@
 import type {
+  ChatResponse,
+  ChatStatus,
   ImportPreview,
   Job,
   Limits,
@@ -67,5 +69,8 @@ export const api = {
   refreshLog: () => request<{ entries: LogEntry[] }>("GET", "/api/refresh-log?limit=10"),
   refreshPrices: () => request<{ job: Job }>("POST", "/api/prices/refresh", {}),
   refreshNews: (days: number, force: boolean) => request<{ job: Job }>("POST", "/api/news/refresh", { days, force }),
+  chatStatus: () => request<ChatStatus>("GET", "/api/chat/status"),
+  chat: (message: string) => request<ChatResponse>("POST", "/api/chat", { message }),
+  confirmChat: (action_id: string) => request<{ job: Job }>("POST", "/api/chat/confirm", { action_id, confirm: true }),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

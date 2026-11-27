@@ -164,3 +164,37 @@ export interface Job {
   total: number;
   error: string | null;
 }
+
+export interface ChatStatus {
+  configured: boolean;
+  model: string;
+  daily_limit: number;
+  used_today: number;
+  max_chars: number;
+}
+
+export interface ChatStep {
+  label: string;
+  status: "done" | "failed" | "rejected" | "skipped" | "pending";
+  detail?: string;
+}
+
+export type ChatResult =
+  | { tool: string; kind: "report"; data: { report: Report; limits: Limits } }
+  | { tool: string; kind: "balance"; data: { balance: StoredBalance | null } }
+  | { tool: string; kind: "prices"; data: { prices: PriceRow[]; not_held: string[] } }
+  | { tool: string; kind: "news"; data: NewsResponse }
+  | { tool: string; kind: "explain"; data: { metric: string; title: string; text: string } }
+  | { tool: string; kind: "screen"; data: { screen: "dashboard" | "balance" | "market"; reason: string } };
+
+export interface ChatResponse {
+  run_id: string;
+  sent_text: string;
+  masked_count: number;
+  model: string;
+  steps: ChatStep[];
+  results: ChatResult[];
+  pending: { action_id: string; tool: string; args: Record<string, unknown>; label: string }[];
+  text: string | null;
+  error: string | null;
+}
