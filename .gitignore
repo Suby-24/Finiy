@@ -1,0 +1,31 @@
+# Python and development tools
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Secrets and private financial data
+.env
+.env.*
+!.env.example
+data/*
+!data/samples/
+data/samples/*
+!data/samples/.gitkeep
+!data/samples/README.md
+!data/samples/portfolio.json
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+logs/
+
+# Frontend and OS
+node_modules/
+.DS_Store

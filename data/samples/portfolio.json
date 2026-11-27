@@ -1,0 +1,19 @@
+{
+  "currency": "USD",
+  "as_of": "2026-11-27",
+  "cash": "100.00",
+  "holdings": [
+    {
+      "ticker": "AAPL",
+      "quantity": "2",
+      "average_cost": "80.00",
+      "price": "100.00"
+    },
+    {
+      "ticker": "VOO",
+      "quantity": "1",
+      "average_cost": "220.00",
+      "price": "200.00"
+    }
+  ]
+}
