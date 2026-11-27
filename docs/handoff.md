@@ -57,6 +57,17 @@
 - 동시 작업 기록: 화면 API 작업 중 다른 AI가 `README.md`를 소개용으로 다시 쓰고, 설치·실행 내용을 `docs/development.md`로 옮기고, `docs/images/dashboard-mockup.png`(합성 데이터 시안 화면)를 추가했다. Claude Code가 `git add -A`로 커밋해 이 변경이 커밋 `844ff5e`, `0ea91ef`, `cceb8fa`에 섞여 들어갔다. 사용자가 다른 AI 작업이 끝났다고 확인한 뒤 README와 development.md를 현재 상태(화면 연결 완료)에 맞게 고쳤다.
 - 재발 방지: 커밋 전 `git status`로 자기가 바꾸지 않은 파일이 있는지 확인하고, 스테이징은 바꾼 경로만 명시한다. 낯선 변경이 보이면 커밋하지 말고 사용자에게 묻는다. 평가손익률과 '직전 가격 대비 변동'은 백엔드에 추가가 필요하다.
 
+## LLM 공급자: Google Gemini 무료 등급 검토 (2026-11-27)
+
+사용자 결정: Gemini를 채팅 비서(오케스트레이터)의 LLM으로 사용, 무료 등급만 사용(모든 API 무료 원칙), 키는 환경변수 `GEMINI_API_KEY`(사용자가 직접 발급). **전송 데이터 범위는 미정.** 구현·실제 호출은 아직 승인 전이다.
+
+공식 문서 확인(aistudio.google.com/docs: pricing, rate-limits, terms(2026-03-23 시행), models, function-calling, api-key):
+- 무료 등급은 결제 등록 없이 사용 가능. 무료 모델 예: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.8-flash, gemini-4-hydrogen. gemini-2.5 계열은 2026-12-01 다른 모델로 전환.
+- 무료(Unpaid) 서비스 입력·응답은 Google 제품 개선에 사용되고 사람이 검토할 수 있다. 약관은 민감·기밀·개인 정보를 무료 서비스에 보내지 말라고 명시한다. → 실제 자산 정보는 무료 등급에 보내지 않는 것이 약관에 맞다.
+- 18세 이상, 서비스 지역 제한. 약관에 소비자용이 아닌 업무·전문 목적 문구가 있다(사용자 확인 권장).
+- 무료 호출 한도 수치는 문서에 없고 AI Studio 대시보드에서 확인해야 한다(미확인). 한도는 키가 아닌 프로젝트 단위.
+- REST: `https://generativelanguage.googleapis.com/v1beta/interactions`, 헤더 `x-goog-api-key`. SDK 없이 가능(새 의존성 불필요). 함수 호출은 tools(JSON Schema) → function_call 단계 → function_result로 응답. 모델별 함수 호출 지원은 미확인.
+
 ## 사용자와 확정한 방향
 
 - 자체 단일 에이전트와 오케스트레이터를 개발한다. OpenClaw 등으로 대체하는 것이 목표가 아니다.
