@@ -29,3 +29,11 @@ export const pnlTone = (value: number): "up" | "down" | undefined =>
 /** Signed percentage, 2 decimals. Null (zero cost) shows as a dash. */
 export const formatSignedPct = (value: number | null) =>
   value === null ? "—" : `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}%`;
+
+/** Decimal strings from the API are parsed only for display formatting. */
+export const n = (value: string | null | undefined): number => (value == null ? NaN : Number(value));
+
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};

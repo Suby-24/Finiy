@@ -1,3 +1,4 @@
+import type { Status } from "../api/types";
 import { type ThemeChoice, useTheme } from "../lib/theme";
 
 export type PageId = "dashboard" | "balance" | "market" | "chat";
@@ -15,7 +16,7 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
   { id: "dark", label: "어둡게" },
 ];
 
-export default function Sidebar({ current }: { current: PageId }) {
+export default function Sidebar({ current, status }: { current: PageId; status?: Status }) {
   const [theme, setTheme] = useTheme();
   return (
     <aside className="sidebar">
@@ -37,7 +38,7 @@ export default function Sidebar({ current }: { current: PageId }) {
         ))}
       </nav>
       <div className="sidebar-foot">
-        <div className="status-dot" /> 127.0.0.1 · 로컬 실행
+        <div className="status-dot" style={status ? undefined : { background: "var(--muted)" }} /> 127.0.0.1 · {status ? (status.demo ? "데모 모드" : "로컬 데이터") : "연결 확인 중"}
         <div className="muted small">USD · 미국 주식/ETF</div>
         <div className="theme-switch" role="radiogroup" aria-label="화면 테마">
           {THEMES.map((t) => (

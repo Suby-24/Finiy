@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { api } from "./api/client";
+import { useApi } from "./api/useApi";
 import Sidebar, { type PageId, PAGES } from "./components/Sidebar";
-import Dashboard from "./pages/Dashboard";
 import Balance from "./pages/Balance";
-import Market from "./pages/Market";
 import Chat from "./pages/Chat";
+import Dashboard from "./pages/Dashboard";
+import Market from "./pages/Market";
 
 const readHash = (): PageId => {
   const id = window.location.hash.replace("#/", "") as PageId;
@@ -12,6 +14,7 @@ const readHash = (): PageId => {
 
 export default function App() {
   const [page, setPage] = useState<PageId>(readHash);
+  const status = useApi(api.status);
 
   useEffect(() => {
     const onHash = () => setPage(readHash());
@@ -21,14 +24,17 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar current={page} />
+      <Sidebar current={page} status={status.data} />
       <main className="main">
-        <div className="draft-banner">
-          디자인 시안 · 화면의 모든 숫자와 기사는 합성 예시 데이터이며 기능은 아직 연결되지 않았습니다.
-        </div>
+        {status.data?.demo && (
+          <div className="demo-banner">
+            데모 모드 · 화면의 잔고·가격·뉴스는 임시 폴더의 합성 데이터이며 실제 자산과 무관합니다. 종료하면 삭제됩니다.
+          </div>
+        )}
+        {status.error && <div className="notice notice-bad">{status.error.message}</div>}
         {page === "dashboard" && <Dashboard />}
         {page === "balance" && <Balance />}
-        {page === "market" && <Market />}
+        {page === "market" && <Market status={status.data} />}
         {page === "chat" && <Chat />}
       </main>
     </div>
