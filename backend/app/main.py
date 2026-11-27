@@ -1,31 +1,55 @@
 """HTTP entry point for the local finance assistant."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 
+from app.api import status
+from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
+from app.api.security import LocalAccessMiddleware
+from app.config import Settings, load_settings
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
 from app.services.portfolio import calculate_portfolio_valuation
 
-app = FastAPI(title="Personal Finance Agent", version="0.1.0")
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    app = FastAPI(title="Personal Finance Agent", version="0.1.0")
+    app.state.settings = settings or load_settings()
+    app.add_middleware(LocalAccessMiddleware)
+    app.add_exception_handler(ApiError, api_error_handler)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(request: Request, error: RequestValidationError):
+        if request.url.path.startswith("/api/"):
+            return error_response(
+                422, "validation_error", "Invalid request", validation_issues(error)
+            )
+        # Existing endpoints keep FastAPI's default 422 body.
+        return await request_validation_exception_handler(request, error)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        """Report process health; no external services are contacted."""
+        return {"status": "ok"}
+
+    @app.post(
+        "/portfolio/valuation",
+        response_model=ValuationResponse,
+        summary="Calculate USD portfolio value, unrealized P&L, and weights",
+        description=(
+            "Uses supplied prices only; no external API calls or persistence. "
+            "The documented example is synthetic, not current market data. "
+            "Money is rounded per position to cents using ROUND_HALF_UP. "
+            "Cash is included in weights and excluded from cost basis and P&L. "
+            "Percentage weights are rounded to four decimal places; their sum may differ "
+            "slightly from 100. Amounts and quantities must be decimal strings."
+        ),
+    )
+    def value_portfolio(request: ValuationRequest) -> ValuationResponse:
+        return calculate_portfolio_valuation(request)
+
+    app.include_router(status.router)
+    return app
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    """Report process health; no external services are contacted."""
-    return {"status": "ok"}
-
-
-@app.post(
-    "/portfolio/valuation",
-    response_model=ValuationResponse,
-    summary="Calculate USD portfolio value, unrealized P&L, and weights",
-    description=(
-        "Uses supplied prices only; no external API calls or persistence. "
-        "The documented example is synthetic, not current market data. "
-        "Money is rounded per position to cents using ROUND_HALF_UP. "
-        "Cash is included in weights and excluded from cost basis and P&L. "
-        "Percentage weights are rounded to four decimal places; their sum may differ "
-        "slightly from 100. Amounts and quantities must be decimal strings."
-    ),
-)
-def value_portfolio(request: ValuationRequest) -> ValuationResponse:
-    return calculate_portfolio_valuation(request)
+app = create_app()
