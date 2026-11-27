@@ -1,0 +1,126 @@
+"""Gemini API (free tier) REST client for tool selection only.
+
+Request/response shapes follow the official Interactions docs read on 2026-11-27
+(aistudio.google.com/docs/function-calling, /docs/api-key). They have NOT been verified with a
+live call yet; `build_request` and `parse_response` are the only places to adjust after the first
+approved call. Standard library only; the key goes in the x-goog-api-key header.
+"""
+
+import json
+import os
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+API_KEY_ENV = "GEMINI_API_KEY"
+MODEL_ENV = "GEMINI_MODEL"
+DEFAULT_MODEL = "gemini-3.6-flash"
+
+
+class GeminiError(RuntimeError):
+    """Messages never include the API key."""
+
+
+class GeminiNotConfigured(GeminiError):
+    pass
+
+
+class GeminiRateLimited(GeminiError):
+    pass
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    name: str
+    arguments: object
+
+
+@dataclass(frozen=True)
+class Choice:
+    calls: list[ToolCall]
+    text: str | None
+
+
+# (url, headers, body bytes, timeout) -> (HTTP status, body bytes)
+HttpPost = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
+
+
+def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float):
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read(2_000_000)
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(10_000)
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise GeminiError(f"Network error: {type(error).__name__}") from None
+
+
+def build_request(model: str, system: str, text: str, tools: list[dict]) -> dict:
+    return {"model": model, "system_instruction": system, "input": text, "tools": tools}
+
+
+def parse_response(payload: dict) -> Choice:
+    """Collect function_call steps and plain text; tolerate unknown step types."""
+    steps = payload.get("steps") or payload.get("outputs") or []
+    if not isinstance(steps, list):
+        raise GeminiError("Unexpected Gemini response")
+    calls: list[ToolCall] = []
+    texts: list[str] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        kind = step.get("type")
+        if kind == "function_call" and isinstance(step.get("name"), str):
+            arguments = step.get("arguments", {})
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments) if arguments.strip() else {}
+                except ValueError:
+                    pass  # left as a string; tool validation rejects it
+            calls.append(ToolCall(step["name"], arguments))
+        elif kind in {"text", "model_output"}:
+            value = step.get("text")
+            if isinstance(value, str) and value.strip():
+                texts.append(value.strip())
+            for part in step.get("content") or []:
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    texts.append(part["text"].strip())
+    text = "\n".join(t for t in texts if t) or None
+    return Choice(calls=calls, text=text)
+
+
+@dataclass
+class GeminiClient:
+    api_key: str = field(repr=False)
+    model: str = DEFAULT_MODEL
+    http_post: HttpPost = urllib_post
+    timeout: float = 20.0
+
+    @classmethod
+    def from_env(cls, **kwargs) -> "GeminiClient":
+        key = os.environ.get(API_KEY_ENV, "").strip()
+        if not key:
+            raise GeminiNotConfigured(f"Set {API_KEY_ENV} to use chat (free Gemini API key)")
+        model = os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
+        return cls(api_key=key, model=model, **kwargs)
+
+    def choose(self, system: str, text: str, tools: list[dict]) -> Choice:
+        body = json.dumps(build_request(self.model, system, text, tools)).encode()
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+        status, raw = self.http_post(API_URL, headers, body, self.timeout)
+        if status == 429:
+            raise GeminiRateLimited("Gemini free-tier limit reached (HTTP 429)")
+        if status in (401, 403):
+            raise GeminiError(f"Gemini rejected the request (HTTP {status}); check the key")
+        if status != 200:
+            raise GeminiError(f"Gemini returned HTTP {status}")
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            raise GeminiError("Gemini returned invalid JSON") from None
+        if not isinstance(payload, dict):
+            raise GeminiError("Unexpected Gemini response")
+        return parse_response(payload)
