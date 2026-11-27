@@ -13,14 +13,16 @@
 | ① | 현재 코드·문서·테스트 확인 (86 passed, Ruff 통과 재확인) | 완료 |
 | ② | Git 제외 점검, AGENTS.md 반영, 초기 커밋. 사용자 요청으로 비공개 GitHub `Suby-24/Finiy` 생성·초기 push(민감정보 점검, noreply 작성자) | 완료 |
 | ③ | CSV 가져오기·미리보기·확인 후 저장 (`services/csv_import.py`, `schemas/csv_import.py`, `services/tickers.py`, 테스트 18개 추가 → 104 passed) | 완료 |
-| ④ | 가격 공급자·캐시·수동 입력 | 대기 |
+| ④ | 가격 캐시(`services/market_cache.py`, 별도 `market_cache.sqlite3`)·수동 입력·명시적 갱신(`services/prices.py`)·Massive 어댑터(`providers/massive.py`). 고정 응답 테스트만, 실제 호출 미검증(승인·키 대기) → 122 passed | 코드 완료, 실연동 보류 |
 | ⑤ | 저장 잔고 평가·집중도·비중 상한 진단 | 대기 |
 | ⑥ | 뉴스 수집·중복 제거·캐시 | 대기 |
 | ⑦ | 통합 검증·문서·인수인계 | 대기 |
 
 사용자 추가 지시: 외부 연결·계정 연동은 사전 확인, 무응답 시 보류하고 로컬 작업 우선. 이후 push도 승인 시에만.
 
-다음 작업: ④ 가격 캐시·수동 입력(로컬)과 공급자 어댑터 코드. 실제 API 호출·키 발급은 사용자 승인 대기.
+공급자 선정(공식 문서, 2026-11-27): Massive(구 Polygon.io) Stocks Basic 무료 — 5회/분, EOD, 2년, 개인·비전문 용도, 재배포 금지. `/v2/aggs/ticker/{T}/prev`, `/v2/reference/news`. 키 필요(`MASSIVE_API_KEY`). Alpha Vantage NEWS_SENTIMENT는 유료, Tiingo는 가격 무료(1000회/일)이나 뉴스 무료 여부 미확인, Finnhub·Stooq 문서는 본문 확인 실패. BASE_URL `https://api.massive.com`은 미검증.
+
+다음 작업: ⑤ 저장 잔고 평가·집중도·비중 상한(로컬). 실제 API 호출·키 발급은 사용자 승인 대기.
 
 ## 사용자와 확정한 방향
 
