@@ -25,7 +25,7 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 | 1 | 자산 계산 | 합성 데이터로 평가액·평가손익·비중을 계산하고 입력 검증·테스트 통과 | 완료 |
 | 2 | 로컬 자산 저장 | 현재 잔고 저장·조회·전체 교체, 별도 프로세스 재조회와 백업·실패 보존 검증 | 함수·테스트 완료 |
 | 3 | 도구와 자체 오케스트레이터 | 채팅 요청에 따라 저장된 자산을 읽고 계산 도구를 실행해 보고서와 실행 기록 생성 | 미구현 |
-| 4 | 외부 금융 데이터 | 필요한 시세·뉴스·재무 조회, 캐시와 출처·기준일·실패 상태 표시 | 미구현 |
+| 4 | 외부 금융 데이터 | 필요한 시세·뉴스·재무 조회, 캐시와 출처·기준일·실패 상태 표시 | 가격·뉴스 캐시와 Massive 어댑터 코드 완료, 실제 연동 미검증 |
 | 5 | 로컬 자산·채팅 화면 | 입력, 자산 현황, 대화, 실행 과정과 보고서를 같은 컴퓨터에서 사용 | 미구현 |
 | 6 | 종목 분석과 지속 관리 | 가치평가 가정·계산, 이전 분석 비교, 앱 실행 중 점검과 중복 처리 | 미구현 |
 
@@ -65,6 +65,15 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 `backend/app/services/balance_store.py`는 `initialize_balance_db`, `load_balance`, `save_balance`, `backup_balance_db`를 제공한다. `balance` 단일 행과 `holdings` 테이블을 사용하며 Decimal 값을 TEXT로 보존한다. 잔고 교체는 명시적인 `confirm=True`, 변경 전 백업과 트랜잭션을 요구한다. 보유 목록에서 빠진 종목은 전체 교체 시 제거한다. 손상된 DB를 자동으로 초기화하지 않는다.
 
 호출자가 경로를 명시하며 실제 사용 경로는 `data/private/finiy.sqlite3`, 자동 백업은 해당 DB 옆 `backups/`다. 테스트 DB는 임시 폴더에 생성한다. 별도 Python 프로세스 재조회와 저장 후 기존 평가 함수와의 연결을 검증했다. 저장용 HTTP API·UI·거래 원장·자동 복원은 추가하지 않았다. 미래 배포만을 위한 계층이나 서비스를 추가하지 않는다.
+
+## MVP 1차 데이터·계산 기반 (2026-11-27)
+
+- `services/csv_import.py`: 고정 양식 CSV 파싱·미리보기(`preview_csv_import`)와 확인 후 저장(`apply_csv_import`). 기존 `BalanceHolding`·`BalanceInput`·`save_balance`를 재사용하고, 미리보기 이후 잔고가 바뀌면 저장을 거부한다.
+- `services/market_cache.py`: 잔고 DB와 분리된 가격·뉴스 캐시 SQLite. 티커와 공개 시장 데이터만 저장한다.
+- `providers/massive.py`: Massive 전일 일봉·뉴스 어댑터(표준 라이브러리 urllib, 새 의존성 없음). 키는 `MASSIVE_API_KEY` 환경변수, Authorization 헤더로 전송한다.
+- `services/prices.py`, `services/news.py`: 명시적 요청 시에만 조회. 부분 실패 시 캐시 유지, 호출 제한 응답 후 나머지 호출 중단.
+- `services/portfolio_report.py`: 저장 잔고 + 캐시 가격을 기존 `calculate_portfolio_valuation`에 연결하고 집중도·비중 상한을 진단한다.
+- `app/cli.py`: 이번 단계의 로컬 실행 방법. 내부 기능별 HTTP API는 추가하지 않았다.
 
 ## 후속 배포 단계로 미룰 기능
 

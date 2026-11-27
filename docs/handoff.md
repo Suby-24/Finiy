@@ -16,7 +16,7 @@
 | ④ | 가격 캐시(`services/market_cache.py`, 별도 `market_cache.sqlite3`)·수동 입력·명시적 갱신(`services/prices.py`)·Massive 어댑터(`providers/massive.py`). 고정 응답 테스트만, 실제 호출 미검증(승인·키 대기) → 122 passed | 코드 완료, 실연동 보류 |
 | ⑤ | 저장 잔고 평가·집중도·비중 상한(`services/portfolio_report.py`, `schemas/report.py`) → 134 passed | 완료 |
 | ⑥ | 뉴스 수집·중복 제거·캐시(`services/news.py`, Massive `/v2/reference/news` 어댑터). 고정 응답 테스트만, 실제 호출 보류 → 147 passed | 코드 완료, 실연동 보류 |
-| ⑦ | 통합 검증·문서·인수인계 | 대기 |
+| ⑦ | 로컬 CLI(`app/cli.py`)·README·architecture·AGENTS·인수인계 갱신 → 153 passed, Ruff 통과 | 완료 |
 
 사용자 추가 지시: 외부 연결·계정 연동은 사전 확인, 무응답 시 보류하고 로컬 작업 우선. 이후 push도 승인 시에만.
 
@@ -26,7 +26,16 @@
 
 ⑥ 뉴스: 기본 7일(1~30일), 캐시 TTL 6시간·창이 더 길면 재조회, force로 강제 갱신, provider=None이면 캐시만. 중복은 공급자 id·정규화 URL(utm 제거)·정규화 제목으로 제거하고 설명 있는 항목 우선. content_scope로 제목만/제목+제공 요약 구분. 원문은 가져오지 않음. 단일 페이지(limit 100)만 조회.
 
-다음 작업: ⑦ 로컬 CLI(`app/cli.py`)·README·architecture·인수인계 정리. 실제 API 호출·키 발급은 사용자 승인 대기.
+## 1차 자동 개발 결과 요약
+
+- 완료: ①~⑦ 로컬 범위. 전체 Goal은 미완료다. 실제 가격·뉴스 연동 검증이 남았다.
+- 검증: `.venv/bin/python -m pytest -p no:cacheprovider backend/tests`에서 153개 통과(기존 86 + 신규 67). Ruff check와 format check 통과. 모두 합성 데이터와 임시 DB만 사용했다.
+- 미검증: Massive 실제 호출(BASE_URL·응답 형식·인증 헤더·`/prev` 타임스탬프 해석), 실제 TCP 서버, 실제 개인 DB. 실제 자산 DB는 만들지 않았다.
+- 사용자 조치: (1) Massive 실제 호출 진행 여부 승인 (2) 승인하면 무료 키를 직접 발급하고 `MASSIVE_API_KEY`로 지정 (3) 새 커밋의 GitHub push 승인 여부 결정. 원격에는 초기 커밋만 있다.
+- 검토 요청(AI 선택 사항): 집중도 정의(HHI·상위 3개), 뉴스 캐시 TTL 6시간, 가격 선택 규칙(최신 거래일 → 최신 기록), 상한 비교(반올림 비중 > 상한), CSV 10종목 초과 시 경고만 표시.
+- 남은 문제: 미리보기와 저장 사이의 잔고 변경 검사가 저장 트랜잭션 밖에서 이뤄진다(1인 로컬 사용 전제). 뉴스는 최대 100건 한 페이지만 조회한다. `.env` 자동 로딩은 없다.
+
+다음 작업: 사용자 승인 후 Massive 실제 호출 1회 검증(티커 1개). 승인이 없으면 로컬 범위 보강만 한다. 실제 API 호출·키 발급은 사용자 승인 대기.
 
 ## 사용자와 확정한 방향
 
