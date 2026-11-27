@@ -46,6 +46,15 @@ scripts/dev.sh --demo   # 임시 폴더의 합성 데이터(종료 시 삭제), 
 - 가격·뉴스 갱신(외부 연결)은 `MASSIVE_API_KEY`가 있을 때만 활성화됩니다. 실제 Massive 호출은 아직 검증하지 않았습니다.
 - API 설계: `docs/screen-api-draft.md`, 화면 디자인 결정: `frontend/README.md`.
 
+## 채팅 (Gemini 무료 등급)
+
+- Gemini는 채팅 문장(금액·수량 숫자는 `[금액]`·`[수량]`으로 가림)과 고정된 도구 목록만 받아 실행할 도구를 고릅니다. 자산 수치와 도구 결과는 Gemini로 보내지 않고 화면에서 로컬로 보여 줍니다.
+- 키: AI Studio에서 무료 키를 발급해 `export GEMINI_API_KEY=...` 후 `scripts/dev.sh` 실행. 모델은 `GEMINI_MODEL`(기본 `gemini-3.6-flash`), 일일 호출 상한은 `FINIY_GEMINI_DAILY_LIMIT`(기본 100).
+- 무료 등급 약관: 입력·응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있으며, 개인·민감 정보를 보내지 말라고 안내합니다.
+- 채팅으로는 잔고·상한을 바꾸지 않습니다(화면으로 안내). 가격·뉴스 갱신은 채팅 안 확인 카드에서 승인해야 실행됩니다.
+- 실행 기록은 `data/private/agent_runs.sqlite3`(원문 포함, 로컬 전용)에 남습니다.
+- 실제 Gemini 호출은 아직 검증하지 않았습니다. 설계: `docs/orchestrator-draft.md`.
+
 ## 백엔드만 실행
 
 프로젝트 루트에서 실행합니다.

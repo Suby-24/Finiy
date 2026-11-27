@@ -1,6 +1,6 @@
-# 도구 계층·오케스트레이터 설계안 (결정 반영 — 구현 승인 대기)
+# 도구 계층·오케스트레이터 설계 (구현됨 — 실제 Gemini 호출 미검증)
 
-작성: 2026-11-27, Claude Code. 8절의 결정 4개는 사용자가 답했다. **구현과 실제 Gemini·Massive 호출은 아직 승인 전이며 코드는 작성하지 않았다.**
+작성·구현: 2026-11-27, Claude Code. 사용자가 8절 결정에 답하고 "Yes, implement"로 승인했다. 9절 1~7단계를 구현했다. **8단계(실제 Gemini 호출)는 별도 승인 전이며 하지 않았다.**
 
 ## 1. 이미 정한 원칙 (사용자 결정)
 
@@ -97,3 +97,12 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 6. `/api/chat` API와 채팅 화면 연결(데모 모드 포함)
 7. 문서·인수인계
 8. **별도 승인 후** 실제 Gemini 1회 호출로 요청 형식·모델 확인
+
+## 10. 구현 결과 메모
+
+- 파일: `app/tools/registry.py`, `app/tools/finance.py`(도구 8개), `app/agent/masking.py`, `app/agent/gemini.py`, `app/agent/orchestrator.py`, `app/agent/run_log.py`(`agent_runs.sqlite3`), `app/api/chat.py`, `frontend/src/pages/Chat.tsx`.
+- `/api/chat/status`(키 설정 여부·모델·오늘 사용량), `POST /api/chat`, `POST /api/chat/confirm`(외부 도구 승인 → 기존 갱신 작업), `GET /api/chat/runs`.
+- 기존 `/api/report`·`/api/news`·갱신 로직을 함수로 분리해 도구와 API가 같은 코드를 쓴다.
+- 테스트(가짜 Gemini): Gemini 요청 본문에 저장 잔고 값이 없는지, 숫자 가림, 대화 이력(가린 문장·도구 이름만), 없는 도구·잘못된 인자·3개 초과 거부, 외부 도구 확인 전 미실행·1회용·`confirm: 1` 거부, 데모 모드 차단, 429·500·키 없음·일일 상한, 외부 Origin 거부.
+- 화면: 키가 없으면 입력을 막고 이유 표시. 결과 카드 렌더링은 브라우저에서 응답을 가짜로 바꿔 확인했다(실제 Gemini 미사용).
+- 첫 실제 호출에서 확인할 것: interactions 요청 필드(`system_instruction`, `input`, `tools`)와 응답 `steps` 형식, 모델 `gemini-3.6-flash`의 함수 호출 지원, 무료 한도. 어긋나면 `gemini.py`의 `build_request`·`parse_response`만 고친다.
