@@ -27,9 +27,8 @@ def held_tickers(cfg: Settings) -> list[str]:
     return [h.ticker for h in balance.holdings] if balance else []
 
 
-@router.get("/report")
-def report(cfg: Settings = Depends(settings)) -> dict:
-    limits = cfg_limits(cfg)
+def report_payload(cfg: Settings) -> dict:
+    limits = limits_json(cfg)
     result = build_portfolio_report(
         cfg.balance_db,
         cfg.market_db,
@@ -39,8 +38,9 @@ def report(cfg: Settings = Depends(settings)) -> dict:
     return {"report": result.model_dump(mode="json"), "limits": limits}
 
 
-def cfg_limits(cfg: Settings) -> dict:
-    return limits_json(cfg)
+@router.get("/report")
+def report(cfg: Settings = Depends(settings)) -> dict:
+    return report_payload(cfg)
 
 
 @router.get("/prices")
@@ -73,19 +73,11 @@ def manual_price(body: ManualPriceRequest, cfg: Settings = Depends(settings)) ->
     return {"quote": quote.model_dump(mode="json")}
 
 
-@router.get("/news")
-def news(
-    days: int = Query(7, ge=1, le=MAX_DAYS),
-    ticker: str | None = Query(None, max_length=16),
-    cfg: Settings = Depends(settings),
-) -> dict:
+def news_payload(cfg: Settings, days: int = 7, ticker: str | None = None) -> dict:
     """Cached news only (no network). Items shared by several tickers appear once."""
     tickers = held_tickers(cfg)
     if ticker:
-        try:
-            tickers = [normalize_ticker(ticker)]
-        except ValueError as error:
-            raise ApiError(422, "validation_error", str(error)) from None
+        tickers = [normalize_ticker(ticker)]
     results = collect_news(cfg.market_db, tickers, None, days=days, now=datetime.now(UTC))
     items = deduplicate(item for result in results for item in result.items)
     window = results[0] if results else None
@@ -104,6 +96,18 @@ def news(
             for r in results
         ],
     }
+
+
+@router.get("/news")
+def news(
+    days: int = Query(7, ge=1, le=MAX_DAYS),
+    ticker: str | None = Query(None, max_length=16),
+    cfg: Settings = Depends(settings),
+) -> dict:
+    try:
+        return news_payload(cfg, days, ticker)
+    except ValueError as error:
+        raise ApiError(422, "validation_error", str(error)) from None
 
 
 @router.get("/refresh-log")

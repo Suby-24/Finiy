@@ -27,7 +27,7 @@ class NewsRefreshRequest(BaseModel):
     force: bool = False
 
 
-def _prepare(request: Request, cfg: Settings, tickers: list[str] | None):
+def _prepare(app, cfg: Settings, tickers: list[str] | None):
     if cfg.demo:
         raise ApiError(403, "demo_mode", "External refresh is disabled in demo mode")
     try:
@@ -38,18 +38,16 @@ def _prepare(request: Request, cfg: Settings, tickers: list[str] | None):
     if not chosen:
         raise ApiError(400, "no_tickers", "No tickers to refresh; save a balance first")
     try:
-        provider = request.app.state.provider_factory()
+        provider = app.state.provider_factory()
     except ProviderNotConfigured as error:
         raise ApiError(400, "provider_not_configured", str(error)) from None
     initialize_market_db(cfg.market_db)
     return chosen, provider
 
 
-@router.post("/prices/refresh")
-def refresh_price_job(
-    body: PriceRefreshRequest, request: Request, cfg: Settings = Depends(settings)
-) -> dict:
-    tickers, provider = _prepare(request, cfg, body.tickers)
+def start_price_refresh(app, cfg: Settings, tickers: list[str] | None) -> dict:
+    """Start the price refresh job (Massive, tickers only). Shared by the API and chat."""
+    tickers, provider = _prepare(app, cfg, tickers)
 
     def work(progress):
         results = refresh_prices(
@@ -67,22 +65,19 @@ def refresh_price_job(
         )
         return {"updated": sum(r.status == "updated" for r in results)}
 
-    return {"job": request.app.state.jobs.start("price", len(tickers), work)}
+    return app.state.jobs.start("price", len(tickers), work)
 
 
-@router.post("/news/refresh")
-def refresh_news_job(
-    body: NewsRefreshRequest, request: Request, cfg: Settings = Depends(settings)
-) -> dict:
-    tickers, provider = _prepare(request, cfg, None)
+def start_news_refresh(app, cfg: Settings, days: int, force: bool) -> dict:
+    tickers, provider = _prepare(app, cfg, None)
 
     def work(progress):
         results = collect_news(
             cfg.market_db,
             tickers,
             provider,
-            days=body.days,
-            force=body.force,
+            days=days,
+            force=force,
             on_progress=lambda r: progress(
                 {"ticker": r.ticker, "status": r.status, "count": len(r.items), "error": r.error}
             ),
@@ -93,11 +88,25 @@ def refresh_news_job(
             requested=tickers,
             succeeded=[r.ticker for r in results if r.status != "failed"],
             failed=[r.ticker for r in results if r.status == "failed"],
-            note=f"last {body.days} days",
+            note=f"last {days} days",
         )
         return {"items": sum(len(r.items) for r in results)}
 
-    return {"job": request.app.state.jobs.start("news", len(tickers), work)}
+    return app.state.jobs.start("news", len(tickers), work)
+
+
+@router.post("/prices/refresh")
+def refresh_price_job(
+    body: PriceRefreshRequest, request: Request, cfg: Settings = Depends(settings)
+) -> dict:
+    return {"job": start_price_refresh(request.app, cfg, body.tickers)}
+
+
+@router.post("/news/refresh")
+def refresh_news_job(
+    body: NewsRefreshRequest, request: Request, cfg: Settings = Depends(settings)
+) -> dict:
+    return {"job": start_news_refresh(request.app, cfg, body.days, body.force)}
 
 
 @router.get("/jobs/{job_id}")
