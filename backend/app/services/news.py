@@ -6,7 +6,7 @@ body was read. Text inside articles is data, never instructions.
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -79,6 +79,7 @@ def collect_news(
     now: datetime | None = None,
     cache_ttl: timedelta = DEFAULT_CACHE_TTL,
     force: bool = False,
+    on_progress: Callable[[TickerNewsResult], None] | None = None,
 ) -> list[TickerNewsResult]:
     """Return deduplicated news per ticker for the last `days` days.
 
@@ -90,7 +91,13 @@ def collect_news(
         raise ValueError(f"days must be between 1 and {MAX_DAYS}")
     now = (now or datetime.now(UTC)).astimezone(UTC)
     since = now - timedelta(days=days)
-    results = []
+    results: list[TickerNewsResult] = []
+
+    def emit(result: TickerNewsResult) -> None:
+        results.append(result)
+        if on_progress is not None:
+            on_progress(result)
+
     seen: set[str] = set()
     rate_limited: str | None = None
     for raw in tickers:
@@ -106,7 +113,7 @@ def collect_news(
         )
         if provider is None or (fresh and not force):
             items = deduplicate(cached_news(market_db, ticker, since, now))
-            results.append(
+            emit(
                 TickerNewsResult(
                     ticker=ticker,
                     status="cached",
@@ -125,7 +132,7 @@ def collect_news(
         except ProviderError as error:
             if isinstance(error, ProviderRateLimited) and rate_limited is None:
                 rate_limited = str(error)
-            results.append(
+            emit(
                 TickerNewsResult(
                     ticker=ticker,
                     status="failed",
@@ -139,7 +146,7 @@ def collect_news(
             continue
         in_window = [i for i in fetched if since <= i.published_at.astimezone(UTC) <= now]
         store_news(market_db, ticker, in_window, window_start=since, window_end=now, fetched_at=now)
-        results.append(
+        emit(
             TickerNewsResult(
                 ticker=ticker,
                 status="fetched",

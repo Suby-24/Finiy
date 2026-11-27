@@ -4,11 +4,13 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from app.api import balance, limits, market, status
+from app.api import balance, limits, market, refresh, status
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
+from app.api.jobs import JobManager
 from app.api.previews import PreviewStore
 from app.api.security import LocalAccessMiddleware
 from app.config import Settings, load_settings
+from app.providers.massive import MassiveClient
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
 from app.services.portfolio import calculate_portfolio_valuation
 
@@ -17,6 +19,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Personal Finance Agent", version="0.1.0")
     app.state.settings = settings or load_settings()
     app.state.previews = PreviewStore()
+    app.state.jobs = JobManager()
+    # Real provider only when a refresh is requested; tests replace this factory.
+    app.state.provider_factory = MassiveClient.from_env
     app.add_middleware(LocalAccessMiddleware)
     app.add_exception_handler(ApiError, api_error_handler)
 
@@ -54,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(balance.router)
     app.include_router(market.router)
     app.include_router(limits.router)
+    app.include_router(refresh.router)
     return app
 
 

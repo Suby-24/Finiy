@@ -1,6 +1,6 @@
 """Explicit, on-request price refresh into the local cache. No schedules or background jobs."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import Protocol
@@ -16,7 +16,10 @@ class PriceProvider(Protocol):
 
 
 def refresh_prices(
-    db_path: Path, tickers: Iterable[str], provider: PriceProvider
+    db_path: Path,
+    tickers: Iterable[str],
+    provider: PriceProvider,
+    on_progress: Callable[[TickerPriceResult], None] | None = None,
 ) -> list[TickerPriceResult]:
     """Fetch each ticker once; failures keep the previous cached price (with its date)."""
     results = []
@@ -43,9 +46,11 @@ def refresh_prices(
                     cached=latest_price(db_path, ticker),
                 )
             )
-            continue
-        store_price(db_path, quote)
-        results.append(TickerPriceResult(ticker=ticker, status="updated", quote=quote))
+        else:
+            store_price(db_path, quote)
+            results.append(TickerPriceResult(ticker=ticker, status="updated", quote=quote))
+        if on_progress is not None:
+            on_progress(results[-1])
     return results
 
 
