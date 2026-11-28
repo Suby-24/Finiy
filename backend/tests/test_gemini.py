@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.agent.gemini import (
+from app.providers.gemini import (
     API_URL,
     GeminiClient,
     GeminiError,

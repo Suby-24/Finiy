@@ -12,10 +12,10 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.agent.gemini import Choice, GeminiClient, GeminiError, GeminiRateLimited
 from app.agent.masking import mask_numbers
 from app.agent.run_log import add_run, count_gemini_calls_since
 from app.config import Settings
+from app.providers.gemini import Choice, GeminiClient, GeminiError, GeminiRateLimited
 from app.tools.registry import ToolArgsError, declarations, get_tool, validate_args
 
 MAX_MESSAGE_CHARS = 500

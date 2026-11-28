@@ -50,7 +50,7 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 |---|---|
 | `backend/app/tools/registry.py` | `ToolSpec`(이름, 설명, 인자 Pydantic 모델, 권한, 실행 함수), 등록·조회, Gemini 선언 생성 |
 | `backend/app/tools/portfolio.py`, `market.py`, `help.py` | 각 도구의 실행 함수(기존 서비스 호출)와 결과 모델 |
-| `backend/app/agent/gemini.py` | REST 클라이언트(표준 라이브러리 urllib, 새 의존성 없음). 헤더 `x-goog-api-key`, 타임아웃, 429·오류 처리. 키는 로그·repr에 남기지 않음 |
+| `backend/app/providers/gemini.py` | REST 클라이언트(표준 라이브러리 urllib, 새 의존성 없음). 헤더 `x-goog-api-key`, 타임아웃, 429·오류 처리. 키는 로그·repr에 남기지 않음 |
 | `backend/app/agent/orchestrator.py` | 사전 점검 → Gemini 호출 → 검증 → 권한별 실행/확인 대기 → 결과 |
 | `backend/app/agent/run_log.py` | 실행 기록 SQLite (`data/private/agent_runs.sqlite3`) |
 | `backend/app/api/chat.py` | `POST /api/chat`, `POST /api/chat/confirm`, `GET /api/chat/runs` |
@@ -100,7 +100,7 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 
 ## 10. 구현 결과 메모
 
-- 파일: `app/tools/registry.py`, `app/tools/finance.py`(도구 8개), `app/agent/masking.py`, `app/agent/gemini.py`, `app/agent/orchestrator.py`, `app/agent/run_log.py`(`agent_runs.sqlite3`), `app/api/chat.py`, `frontend/src/pages/Chat.tsx`.
+- 파일: `app/tools/registry.py`, `app/tools/finance.py`(도구 8개), `app/agent/masking.py`, `app/providers/gemini.py`, `app/agent/orchestrator.py`, `app/agent/run_log.py`(`agent_runs.sqlite3`), `app/api/chat.py`, `frontend/src/pages/Chat.tsx`.
 - `/api/chat/status`(키 설정 여부·모델·오늘 사용량), `POST /api/chat`, `POST /api/chat/confirm`(외부 도구 승인 → 기존 갱신 작업), `GET /api/chat/runs`.
 - 기존 `/api/report`·`/api/news`·갱신 로직을 함수로 분리해 도구와 API가 같은 코드를 쓴다.
 - 테스트(가짜 Gemini): Gemini 요청 본문에 저장 잔고 값이 없는지, 숫자 가림, 대화 이력(가린 문장·도구 이름만), 없는 도구·잘못된 인자·3개 초과 거부, 외부 도구 확인 전 미실행·1회용·`confirm: 1` 거부, 데모 모드 차단, 429·500·키 없음·일일 상한, 외부 Origin 거부.

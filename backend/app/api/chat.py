@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 import app.tools  # noqa: F401  (registers chat tools)
-from app.agent.gemini import API_KEY_ENV, DEFAULT_MODEL, MODEL_ENV, GeminiNotConfigured
 from app.agent.orchestrator import (
     MAX_MESSAGE_CHARS,
     ChatLimitReached,
@@ -18,6 +17,7 @@ from app.api.deps import settings
 from app.api.errors import ApiError
 from app.api.refresh import start_news_refresh, start_price_refresh
 from app.config import Settings
+from app.providers.gemini import API_KEY_ENV, DEFAULT_MODEL, MODEL_ENV, GeminiNotConfigured
 
 router = APIRouter(prefix="/api/chat")
 

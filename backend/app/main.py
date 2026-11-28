@@ -4,7 +4,6 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from app.agent.gemini import GeminiClient
 from app.agent.orchestrator import new_history
 from app.api import balance, chat, limits, market, refresh, status
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
@@ -12,6 +11,7 @@ from app.api.jobs import JobManager
 from app.api.previews import PreviewStore
 from app.api.security import LocalAccessMiddleware
 from app.config import Settings, load_settings
+from app.providers.gemini import GeminiClient
 from app.providers.massive import MassiveClient
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
 from app.services.portfolio import calculate_portfolio_valuation

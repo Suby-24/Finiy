@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.agent.gemini import GeminiClient, GeminiNotConfigured
 from app.demo import seed
+from app.providers.gemini import GeminiClient, GeminiNotConfigured
 from app.schemas.market import PriceQuote
 from tests.api_helpers import ApiClient
 
