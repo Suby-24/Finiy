@@ -33,3 +33,8 @@ node_modules/
 # Local AI tool config (contains machine-specific paths)
 .claude/
 *.tsbuildinfo
+
+# Private AI collaboration notes (kept locally, never pushed; user decision 2026-11-28)
+/AGENTS.md
+/CLAUDE.md
+/docs/handoff.md

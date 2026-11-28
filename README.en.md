@@ -57,7 +57,7 @@ Real asset information and personal financial records are managed locally and ar
 
 Early experiments with external AI use synthetic data only and are carried out without additional payment. Sending real asset information to external services or linking accounts requires separate confirmation. Even when running locally, using an external service may send information, and this distinction is kept clear.
 
-The project direction is in the [development plan](docs/architecture.md), current progress is in the [handoff log](docs/handoff.md), and setup, running, and implementation details are in the [development guide](docs/development.md). These documents are written in Korean.
+The project direction and stage-by-stage progress are in the [development plan](docs/architecture.md), and setup, running, and implementation details are in the [development guide](docs/development.md). These documents are written in Korean.
 
 ## License
 
