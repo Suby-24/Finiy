@@ -1,4 +1,4 @@
-# 도구 계층·오케스트레이터 설계 (구현됨 — 실제 Gemini 호출 미검증)
+# 도구 계층·오케스트레이터 설계 (구현됨 — 실제 Gemini 호출 1회 확인)
 
 작성·구현: 2026-11-27, Claude Code. 사용자가 8절 결정에 답하고 "Yes, implement"로 승인했다. 9절 1~7단계를 구현했다. **8단계(실제 Gemini 호출)는 별도 승인 전이며 하지 않았다.**
 
@@ -106,3 +106,4 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 - 테스트(가짜 Gemini): Gemini 요청 본문에 저장 잔고 값이 없는지, 숫자 가림, 대화 이력(가린 문장·도구 이름만), 없는 도구·잘못된 인자·3개 초과 거부, 외부 도구 확인 전 미실행·1회용·`confirm: 1` 거부, 데모 모드 차단, 429·500·키 없음·일일 상한, 외부 Origin 거부.
 - 화면: 키가 없으면 입력을 막고 이유 표시. 결과 카드 렌더링은 브라우저에서 응답을 가짜로 바꿔 확인했다(실제 Gemini 미사용).
 - 첫 실제 호출에서 확인할 것: interactions 요청 필드(`system_instruction`, `input`, `tools`)와 응답 `steps` 형식, 모델 `gemini-3.6-flash`의 함수 호출 지원, 무료 한도. 어긋나면 `gemini.py`의 `build_request`·`parse_response`만 고친다.
+- **2026-11-28 실제 호출 1회(사용자 승인):** 합성 문장으로 HTTP 200. 응답 `steps`의 `function_call`(name·arguments 객체)과 `thought` 단계 확인 — 요청·응답 형식이 코드와 일치해 수정 없음. `gemini-3.6-flash`가 함수 호출을 지원하고 `get_portfolio_report`를 골랐다. 무료 한도 수치와 글 응답 형식은 아직 확인하지 않았다. Python 3.14(python.org) 인증서 누락은 사용자 결정으로 공식 `Install Certificates.command`를 실행해 해결했다.

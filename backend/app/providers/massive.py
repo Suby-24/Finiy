@@ -2,8 +2,8 @@
 
 Free "Stocks Basic" plan per official docs read on 2026-11-27: 5 requests/minute,
 end-of-day data, 2 years of history, personal/non-professional use only, no redistribution.
-Live connectivity has NOT been verified; the base URL below is taken from the docs and must be
-confirmed on the first approved call. Only the ticker (and a date window for news) is sent.
+Live check 2026-11-28 (user-approved, AAPL): base URL, Bearer header, /prev and /reference/news
+response shapes confirmed. Only the ticker (and a date window for news) is sent.
 """
 
 import json
@@ -119,7 +119,7 @@ class MassiveClient:
             raise ProviderError(f"Price payload for {ticker} lacks close/timestamp") from None
         if not close.is_finite() or close <= 0:
             raise ProviderError(f"Invalid close price for {ticker}")
-        # Daily bars start at US/Eastern midnight of the trading day.
+        # Daily bar "t" falls on the trading day in US/Eastern (live: 04:00 ET, 2026-11-28 check).
         trading_day = datetime.fromtimestamp(bar_start_ms / 1000, UTC).astimezone(_EASTERN).date()
         return PriceQuote(
             ticker=ticker,

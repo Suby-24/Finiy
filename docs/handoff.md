@@ -1,6 +1,6 @@
 # Finiy 개발 인수인계
 
-갱신일: 2026-11-27
+갱신일: 2026-11-28
 
 이 문서는 Codex와 Claude Code가 같은 로컬 프로젝트를 번갈아 작업하기 위한 진행 기록이다. 공통 규칙은 `AGENTS.md`를 따른다. 여기에 적힌 상태는 다음 작업 전에 실제 파일과 Git 상태로 다시 확인한다.
 
@@ -62,6 +62,18 @@
 사용자 결정: Gemini를 채팅 비서(오케스트레이터)의 LLM으로 사용, 무료 등급만 사용(모든 API 무료 원칙), 키는 환경변수 `GEMINI_API_KEY`(사용자가 직접 발급). **전송 범위: 도구 선택만 맡긴다** — Gemini에는 채팅 문장과 도구 목록만 보내고, 자산 수치·도구 결과는 보내지 않는다. 결과는 앱이 로컬에서 표·문장으로 보여 준다. 채팅에 금액을 직접 쓰지 않도록 화면에서 안내한다. 도구 계층·오케스트레이터 설계와 구현·실제 호출은 아직 승인 전이다.
 
 도구 계층·오케스트레이터 설계 초안: `docs/orchestrator-draft.md`(미승인, 코드 없음). 8절 결정 4개를 사용자가 답했다: 글 응답은 '자산 데이터 미포함' 배지로 표시, 채팅 속 금액·수량 숫자는 자동 가림, 대화 이력은 최근 3개(문장·도구 이름만), 채팅에서 잔고·상한 변경은 허용하지 않고 화면으로 안내. 사용자가 구현을 승인했다("Yes, implement"). 진행: 도구 레지스트리·읽기 도구·숫자 가림(5222b23), Gemini REST 클라이언트(a4098bf, 가짜 전송만), 오케스트레이터·실행 기록·/api/chat(c7d849b) 완료 — 테스트 254개 통과. 채팅 화면 연결(842d174)과 문서 정리까지 완료. 백엔드 테스트 254개, Ruff, 프런트 빌드 통과. 미검증: 실제 Gemini 호출(요청·응답 형식, 모델 함수 호출 지원, 무료 한도). 다음: 사용자가 키를 발급·지정하고 실제 호출 1회를 승인하면 형식 확인 후 필요 시 `gemini.py`만 조정. 사용자 지시: 5시간 사용 한도에 도달하면 우회 없이 멈춘다.
+
+**실제 Gemini 호출 1회 (2026-11-28, 사용자 승인):** 사용자가 무료 키를 발급해 프로젝트 루트 `.env`(Git 제외, 권한 600)에 `GEMINI_API_KEY`로 저장하고 1회 호출을 승인했다. 합성 문장 "내 포트폴리오 평가해줘"만 보냈다(자산 데이터 없음). 결과: HTTP 200, 모델 `gemini-3.6-flash`, 응답 `status: requires_action`, `steps`=[`thought`(signature), `function_call`(name `get_portfolio_report`, arguments `{}`)] — 기존 `build_request`·`parse_response` 형식과 일치해 코드 수정 없음. 사용량: 입력 819·출력 12·생각 177 토큰.
+- 발견한 문제: python.org Python 3.14에 루트 인증서가 없어 HTTPS 검증 실패(`CERTIFICATE_VERIFY_FAILED`). 첫 시도 2번은 연결 단계에서 실패해 요청이 전송되지 않았다. 확인 호출은 `SSL_CERT_FILE=/etc/ssl/cert.pem`(macOS 기본 인증서)으로 실행했다. Massive 연결도 같은 문제가 생긴다. 사용자 결정으로 python.org 공식 `Install Certificates.command`를 실행해 해결했다(certifi 2026.11.20, 프레임워크 `etc/openssl/cert.pem` → certifi 링크). 이후 `SSL_CERT_FILE` 없이 `.venv`에서 Gemini·Massive 호스트 TLS 연결 성공(TLSv1.3, API 요청은 보내지 않음). 코드 변경 없음.
+- `.env`는 앱이 자동으로 읽지 않는다. 실행 전 `set -a && source .env && set +a` 필요.
+- 미검증: 화면·`/api/chat`을 거친 실제 호출, 무료 한도 수치, 도구 없는 글 응답의 형식(`text` 단계).
+
+**실제 Massive 호출 (2026-11-28, 사용자 승인):** 사용자가 무료 Stocks Basic 키를 발급해 `.env`에 `MASSIVE_API_KEY`로 저장하고 호출을 승인했다. 합성 예시 티커 AAPL만 보냈고 결과는 화면 출력만 했다(DB 저장 없음, 실제 자산 DB 미사용).
+- `/v2/aggs/ticker/AAPL/prev?adjusted=true`: HTTP 200, 종가 358.54, 기준일 2026-11-27. 바의 `t`는 09:00 UTC = 04:00 ET로, 미국 동부 날짜 변환이 맞다(주석만 '자정'에서 수정).
+- `/v2/reference/news`(7일): HTTP 200, 80건, 모두 tickers에 AAPL 포함, `next_url` 없음(한 페이지로 충분). 필드: id·title·description·article_url·published_utc·publisher{name…}·tickers·author·keywords·insights·image_url — 기존 파서와 일치.
+- 확인된 것: BASE_URL `https://api.massive.com`, `Authorization: Bearer` 인증, 응답 형식. 코드 변경은 `providers/massive.py` 주석 2곳뿐. 테스트 254개·Ruff 통과.
+- 미검증: 화면 갱신 버튼·채팅 갱신을 거친 실제 호출, 분당 5회 제한 동작(12.5초 간격 코드), 실제 개인 DB.
+- 사용자가 데모 모드 화면에서 채팅을 보내 `POST /api/chat` 200(실제 Gemini 호출)을 확인했다. 데모 모드의 가격 갱신은 합성 데이터(`kind: demo`)라 Massive 호출이 아니다. 다음: 실사용 모드(실제 잔고 직접 입력, 화면 갱신으로 Massive 확인, 재시작 후 재조회) → 6단계 설계.
 
 공식 문서 확인(aistudio.google.com/docs: pricing, rate-limits, terms(2026-03-23 시행), models, function-calling, api-key):
 - 무료 등급은 결제 등록 없이 사용 가능. 무료 모델 예: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.8-flash, gemini-4-hydrogen. gemini-2.5 계열은 2026-12-01 다른 모델로 전환.
