@@ -71,6 +71,7 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 - `services/csv_import.py`: 고정 양식 CSV 파싱·미리보기(`preview_csv_import`)와 확인 후 저장(`apply_csv_import`). 기존 `BalanceHolding`·`BalanceInput`·`save_balance`를 재사용하고, 미리보기 이후 잔고가 바뀌면 저장을 거부한다.
 - `services/market_cache.py`: 잔고 DB와 분리된 가격·뉴스 캐시 SQLite. 티커와 공개 시장 데이터만 저장한다.
 - `providers/massive.py`: Massive 전일 일봉·뉴스 어댑터(표준 라이브러리 urllib, 새 의존성 없음). 키는 `MASSIVE_API_KEY` 환경변수, Authorization 헤더로 전송한다.
+- `services/overview.py`: 화면 API와 채팅 도구가 함께 쓰는 조회 결과 조립(보유 티커, 비중 상한, 리포트, 캐시 뉴스). 네트워크 없음. 계층은 `api/` → `tools/`·`agent/` → `services/` 방향으로만 의존한다.
 - `providers/`: Finiy가 외부 서비스에 요청하는(클라이언트 역할) 코드를 모은다. Gemini 클라이언트도 `providers/gemini.py`에 둔다(2026-11-28 사용자 승인으로 `agent/`에서 이동). 외부로 나가는 내용은 이 폴더에서 확인한다.
 - `services/prices.py`, `services/news.py`: 명시적 요청 시에만 조회. 부분 실패 시 캐시 유지, 호출 제한 응답 후 나머지 호출 중단.
 - `services/portfolio_report.py`: 저장 잔고 + 캐시 가격을 기존 `calculate_portfolio_valuation`에 연결하고 집중도·비중 상한을 진단한다.

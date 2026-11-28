@@ -13,13 +13,9 @@ from app.services.limits_store import (
     parse_limits,
     save_limits,
 )
+from app.services.overview import limits_json
 
 router = APIRouter(prefix="/api/limits")
-
-
-def limits_json(cfg: Settings) -> dict:
-    default, per_ticker = load_limits(cfg.balance_db).as_strings()
-    return {"default_pct": default, "per_ticker": per_ticker}
 
 
 class LimitsPreviewRequest(BaseModel):
@@ -30,7 +26,7 @@ class LimitsPreviewRequest(BaseModel):
 
 @router.get("")
 def get_limits(cfg: Settings = Depends(settings)) -> dict:
-    return {"limits": limits_json(cfg)}
+    return {"limits": limits_json(cfg.balance_db)}
 
 
 @router.post("/preview")
@@ -64,4 +60,4 @@ def commit(body: CommitRequest, request: Request, cfg: Settings = Depends(settin
         raise ApiError(409, "stale_preview", "Limits changed since the preview; preview again")
     initialize_balance_db(cfg.balance_db)
     save_limits(cfg.balance_db, new, confirm=True)
-    return {"limits": limits_json(cfg)}
+    return {"limits": limits_json(cfg.balance_db)}

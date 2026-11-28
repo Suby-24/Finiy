@@ -5,9 +5,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.market import held_tickers, news_payload, report_payload
 from app.config import Settings
 from app.services.balance_store import load_balance
+from app.services.overview import held_tickers, news_payload, report_payload
 from app.services.prices import price_overview
 from app.services.tickers import normalize_ticker
 from app.tools.registry import ToolSpec, register
@@ -103,7 +103,7 @@ METRIC_TEXT = {
 
 
 def _report(cfg: Settings, _: NoArgs) -> dict:
-    return {"kind": "report", "data": report_payload(cfg)}
+    return {"kind": "report", "data": report_payload(cfg.balance_db, cfg.market_db)}
 
 
 def _balance(cfg: Settings, _: NoArgs) -> dict:
@@ -115,7 +115,7 @@ def _balance(cfg: Settings, _: NoArgs) -> dict:
 
 
 def _prices(cfg: Settings, args: TickersArgs) -> dict:
-    held = held_tickers(cfg)
+    held = held_tickers(cfg.balance_db)
     tickers = args.tickers or held
     return {
         "kind": "prices",
@@ -127,7 +127,10 @@ def _prices(cfg: Settings, args: TickersArgs) -> dict:
 
 
 def _news(cfg: Settings, args: NewsArgs) -> dict:
-    return {"kind": "news", "data": news_payload(cfg, args.days, args.ticker or None)}
+    return {
+        "kind": "news",
+        "data": news_payload(cfg.balance_db, cfg.market_db, args.days, args.ticker or None),
+    }
 
 
 def _metric(_: Settings, args: MetricArgs) -> dict:

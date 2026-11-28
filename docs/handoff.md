@@ -13,6 +13,8 @@
 ## 구조 변경 (2026-11-28, 사용자 승인)
 
 - `backend/app/agent/gemini.py` → `backend/app/providers/gemini.py`. 외부 서비스에 요청하는 코드를 `providers/`에 모으는 기준에 맞췄다. import 경로만 바뀌었고 동작 변경은 없다.
+- 조회용 함수 4개(`held_tickers`, `limits_json`, `report_payload`, `news_payload`)를 `api/market.py`·`api/limits.py`에서 새 `services/overview.py`로 옮겼다. 인자는 `Settings` 대신 DB 경로. 이제 `tools/`는 `api/`를 import하지 않고, api 라우터끼리 도우미 함수를 빌려 쓰지 않는다. 응답 형식·동작 변경 없음, 테스트 254개·Ruff 통과.
+- 계층 규칙: `api/` → `tools/`·`agent/` → `services/` 순으로만 import한다. `services/`는 `api`·`agent`·`tools`·`config`를 import하지 않는다.
 
 ## 진행 중: 로컬 MVP 1차 자동 개발 (Claude Code, 2026-11-27)
 

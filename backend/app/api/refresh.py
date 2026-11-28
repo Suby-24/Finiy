@@ -5,11 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import settings
 from app.api.errors import ApiError
-from app.api.market import held_tickers
 from app.config import Settings
 from app.providers.massive import ProviderNotConfigured
 from app.services.market_cache import add_refresh_log, initialize_market_db
 from app.services.news import DEFAULT_DAYS, MAX_DAYS, collect_news
+from app.services.overview import held_tickers
 from app.services.prices import refresh_prices
 from app.services.tickers import normalize_ticker
 
@@ -31,7 +31,7 @@ def _prepare(app, cfg: Settings, tickers: list[str] | None):
     if cfg.demo:
         raise ApiError(403, "demo_mode", "External refresh is disabled in demo mode")
     try:
-        chosen = [normalize_ticker(t) for t in tickers] if tickers else held_tickers(cfg)
+        chosen = [normalize_ticker(t) for t in tickers] if tickers else held_tickers(cfg.balance_db)
     except ValueError as error:
         raise ApiError(422, "validation_error", str(error)) from None
     chosen = list(dict.fromkeys(chosen))
