@@ -297,3 +297,8 @@ button.chip.active { color: var(--on-accent); }
 .msg-bot { max-width: 85%; }
 .step-failed .step-dot { background: var(--bad); }
 .chat-card .chips button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Stock analysis: table rows that toggle a level on the chart */
+.row-pick { cursor: pointer; }
+.row-pick:hover td { background: var(--accent-soft); }
+.row-pick.picked td { background: var(--accent-soft); font-weight: 600; }

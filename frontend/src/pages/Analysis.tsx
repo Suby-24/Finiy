@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiFailure, api } from "../api/client";
-import type { ChartPeriod, ChartResponse, Job, Status, SwingLevel, VolumeLevel } from "../api/types";
+import type { ChartPeriod, ChartResponse, Job, Status, SwingLevel, VolumeBucket } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
 import { formatDateTime, formatSignedPct, formatUsd, n } from "../lib/format";
@@ -38,7 +38,6 @@ export default function Analysis({ status }: { status?: Status }) {
   const chart = useApi<ChartResponse | null>(() => (ticker ? api.chart(ticker, period) : Promise.resolve(null)), `${ticker}|${period}`);
   const [job, setJob] = useState<Job>();
   const [jobError, setJobError] = useState<ApiFailure>();
-  const [showLevels, setShowLevels] = useState(false);
   const blocked = blockedReason(status);
   const held = balance.data?.balance?.holdings.map((h) => h.ticker) ?? [];
 
@@ -133,7 +132,7 @@ export default function Analysis({ status }: { status?: Status }) {
       ) : chart.error ? (
         <ErrorBox error={chart.error} onRetry={chart.reload} />
       ) : data ? (
-        <Result data={data} showLevels={showLevels} setShowLevels={setShowLevels} />
+        <Result key={`${data.analysis.ticker}|${data.analysis.period}`} data={data} />
       ) : null}
     </>
   );
@@ -146,26 +145,29 @@ function jobResultText(job: Job): string {
   return item.status === "skipped" ? `오늘 이미 받았습니다 (일봉 ${item.count}개).` : `일봉 ${item.count}개를 받았습니다.`;
 }
 
-function Result({ data, showLevels, setShowLevels }: { data: ChartResponse; showLevels: boolean; setShowLevels: (v: boolean) => void }) {
+// A level the user picked from a table. Swing levels are lines; volume buckets are bands.
+type Picked =
+  | { key: string; kind: "support" | "resistance"; type: "line"; y: number }
+  | { key: string; kind: "support" | "resistance" | "current"; type: "band"; y1: number; y2: number };
+
+const MAX_PICKED = 2;
+const COLOR = { support: "var(--good)", resistance: "var(--bad)", current: "var(--accent)" } as const;
+
+function Result({ data }: { data: ChartResponse }) {
   const a = data.analysis;
   const series = a.series.map((p) => ({ date: p.date, close: n(p.close) }));
-  const levels = [
-    ...a.swing.supports.map((l) => ({ y: n(l.price), kind: "support" as const })),
-    ...a.swing.resistances.map((l) => ({ y: n(l.price), kind: "resistance" as const })),
-    ...a.volume_profile.supports.map((l) => ({ y: n(l.mid), kind: "support" as const })),
-    ...a.volume_profile.resistances.map((l) => ({ y: n(l.mid), kind: "resistance" as const })),
-  ];
   const current = a.volume_profile.current_bucket === null ? undefined : a.volume_profile.buckets[a.volume_profile.current_bucket];
+  const [picked, setPicked] = useState<Picked[]>([]);
+  // Same row again removes it; a third pick drops the oldest one.
+  const toggle = (item: Picked) =>
+    setPicked((list) => (list.some((p) => p.key === item.key) ? list.filter((p) => p.key !== item.key) : [...list, item].slice(-MAX_PICKED)));
+  const isPicked = (key: string) => picked.some((p) => p.key === key);
 
   return (
     <>
       <Card
         title={`${a.ticker} 종가 흐름`}
-        extra={
-          <label className="small">
-            <input type="checkbox" checked={showLevels} onChange={(e) => setShowLevels(e.target.checked)} /> 지지·저항 점선
-          </label>
-        }
+        extra={picked.length > 0 && <button className="btn btn-small" onClick={() => setPicked([])}>선 지우기</button>}
       >
         <p className="small">
           기준일 {a.as_of} · 종가 {formatUsd(n(a.close))} · 계산 기간 일봉 {a.bars_used}개 (저장 {a.bars_stored}개){" "}
@@ -181,14 +183,19 @@ function Result({ data, showLevels, setShowLevels }: { data: ChartResponse; show
             <XAxis dataKey="date" tick={{ fontSize: 11 }} minTickGap={40} />
             <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} width={60} />
             <Tooltip formatter={(value: number) => [formatUsd(value), "종가"]} labelFormatter={(label: string) => `거래일 ${label}`} />
+            {picked.map((p) =>
+              p.type === "line" ? (
+                <ReferenceLine key={p.key} y={p.y} stroke={COLOR[p.kind]} strokeDasharray="4 4" ifOverflow="extendDomain" />
+              ) : (
+                <ReferenceArea key={p.key} y1={p.y1} y2={p.y2} fill={COLOR[p.kind]} fillOpacity={0.15} stroke={COLOR[p.kind]} strokeOpacity={0.4} ifOverflow="extendDomain" />
+              ),
+            )}
             <Line type="linear" dataKey="close" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-            {showLevels &&
-              levels.map((l, i) => (
-                <ReferenceLine key={i} y={l.y} stroke={l.kind === "support" ? "var(--good)" : "var(--bad)"} strokeDasharray="4 4" strokeOpacity={0.6} />
-              ))}
           </LineChart>
         </ResponsiveContainer>
-        <p className="muted small">점 위에 마우스를 올리면 거래일과 종가가 나옵니다. 점선: 초록 지지, 주황 저항.</p>
+        <p className="muted small">
+          점 위에 마우스를 올리면 거래일과 종가가 나옵니다. 아래 지지·저항 표의 행을 누르면 그 가격대가 그래프에 표시됩니다(최대 {MAX_PICKED}개, 다시 누르면 해제).
+        </p>
       </Card>
 
       <div className="grid-2">
@@ -236,26 +243,23 @@ function Result({ data, showLevels, setShowLevels }: { data: ChartResponse; show
         </Card>
       </div>
 
-      <Card title="스윙 고점·저점 지지·저항" extra={<span className="muted small">좌우 5거래일 · 2% 이내 묶음 · 2회 이상</span>}>
-        <SwingTable levels={a.swing} />
+      <Card title="스윙 고점·저점 지지·저항" extra={<span className="muted small">좌우 5거래일 · 2% 이내 묶음 · 2회 이상 · 행을 누르면 그래프에 표시</span>}>
+        <SwingTable levels={a.swing} isPicked={isPicked} onPick={toggle} />
       </Card>
 
-      <Card title="매물대 지지·저항" extra={<span className="muted small">30구간 · 평균의 1.5배 초과 구간</span>}>
+      <Card title="매물대 지지·저항" extra={<span className="muted small">30구간 · 평균의 1.5배 초과 구간 · 행을 누르면 그래프에 표시</span>}>
         <table className="table">
           <thead>
             <tr><th>구분</th><th>가격 구간</th><th className="num">거래량 비중</th><th className="num">현재가 대비 (구간 중앙)</th></tr>
           </thead>
           <tbody>
-            {[...a.volume_profile.resistances].reverse().map((l) => <VolumeRow key={l.index} kind="저항" level={l} />)}
-            {current && (
-              <tr>
-                <td><Badge tone="info">현재 구간</Badge></td>
-                <td>{formatUsd(n(current.low))} ~ {formatUsd(n(current.high))}</td>
-                <td className="num">{share(current.share)}</td>
-                <td className="num muted">—</td>
-              </tr>
-            )}
-            {a.volume_profile.supports.map((l) => <VolumeRow key={l.index} kind="지지" level={l} />)}
+            {[...a.volume_profile.resistances].reverse().map((l) => (
+              <VolumeRow key={l.index} kind="resistance" bucket={l} distance={l.distance_pct} isPicked={isPicked} onPick={toggle} />
+            ))}
+            {current && <VolumeRow kind="current" bucket={current} distance={null} isPicked={isPicked} onPick={toggle} />}
+            {a.volume_profile.supports.map((l) => (
+              <VolumeRow key={l.index} kind="support" bucket={l} distance={l.distance_pct} isPicked={isPicked} onPick={toggle} />
+            ))}
             {!a.volume_profile.supports.length && !a.volume_profile.resistances.length && (
               <tr><td colSpan={4} className="muted">조건에 맞는 구간이 없습니다.</td></tr>
             )}
@@ -267,9 +271,21 @@ function Result({ data, showLevels, setShowLevels }: { data: ChartResponse; show
 }
 
 const share = (value: string) => `${(n(value) * 100).toFixed(2)}%`;
+const KIND_LABEL = { support: ["지지", "good"], resistance: ["저항", "bad"], current: ["현재 구간", "info"] } as const;
 
-function SwingTable({ levels }: { levels: { supports: SwingLevel[]; resistances: SwingLevel[] } }) {
-  const rows = [...[...levels.resistances].reverse().map((l) => ({ l, kind: "저항" })), ...levels.supports.map((l) => ({ l, kind: "지지" }))];
+function SwingTable({
+  levels,
+  isPicked,
+  onPick,
+}: {
+  levels: { supports: SwingLevel[]; resistances: SwingLevel[] };
+  isPicked: (key: string) => boolean;
+  onPick: (item: Picked) => void;
+}) {
+  const rows = [
+    ...[...levels.resistances].reverse().map((l) => ({ l, kind: "resistance" as const })),
+    ...levels.supports.map((l) => ({ l, kind: "support" as const })),
+  ];
   if (!rows.length) return <p className="muted">2회 이상 닿은 가격대가 없습니다.</p>;
   return (
     <table className="table">
@@ -277,28 +293,53 @@ function SwingTable({ levels }: { levels: { supports: SwingLevel[]; resistances:
         <tr><th>구분</th><th className="num">가격</th><th>범위</th><th className="num">닿은 횟수</th><th>마지막</th><th className="num">현재가 대비</th></tr>
       </thead>
       <tbody>
-        {rows.map(({ l, kind }) => (
-          <tr key={`${kind}${l.price}`}>
-            <td><Badge tone={kind === "지지" ? "good" : "bad"}>{kind}</Badge></td>
-            <td className="num">{formatUsd(n(l.price))}</td>
-            <td>{formatUsd(n(l.low))} ~ {formatUsd(n(l.high))}</td>
-            <td className="num">{l.touches}</td>
-            <td>{l.last_date}</td>
-            <td className="num">{pct(l.distance_pct)}</td>
-          </tr>
-        ))}
+        {rows.map(({ l, kind }) => {
+          const key = `swing-${kind}-${l.price}`;
+          return (
+            <tr
+              key={key}
+              className={`row-pick${isPicked(key) ? " picked" : ""}`}
+              onClick={() => onPick({ key, kind, type: "line", y: n(l.price) })}
+              aria-pressed={isPicked(key)}
+            >
+              <td><Badge tone={KIND_LABEL[kind][1]}>{KIND_LABEL[kind][0]}</Badge></td>
+              <td className="num">{formatUsd(n(l.price))}</td>
+              <td>{formatUsd(n(l.low))} ~ {formatUsd(n(l.high))}</td>
+              <td className="num">{l.touches}</td>
+              <td>{l.last_date}</td>
+              <td className="num">{pct(l.distance_pct)}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
 }
 
-function VolumeRow({ kind, level }: { kind: "지지" | "저항"; level: VolumeLevel }) {
+function VolumeRow({
+  kind,
+  bucket,
+  distance,
+  isPicked,
+  onPick,
+}: {
+  kind: "support" | "resistance" | "current";
+  bucket: VolumeBucket;
+  distance: string | null;
+  isPicked: (key: string) => boolean;
+  onPick: (item: Picked) => void;
+}) {
+  const key = `volume-${bucket.index}`;
   return (
-    <tr>
-      <td><Badge tone={kind === "지지" ? "good" : "bad"}>{kind}</Badge></td>
-      <td>{formatUsd(n(level.low))} ~ {formatUsd(n(level.high))}</td>
-      <td className="num">{share(level.share)}</td>
-      <td className="num">{pct(level.distance_pct)}</td>
+    <tr
+      className={`row-pick${isPicked(key) ? " picked" : ""}`}
+      onClick={() => onPick({ key, kind, type: "band", y1: n(bucket.low), y2: n(bucket.high) })}
+      aria-pressed={isPicked(key)}
+    >
+      <td><Badge tone={KIND_LABEL[kind][1]}>{KIND_LABEL[kind][0]}</Badge></td>
+      <td>{formatUsd(n(bucket.low))} ~ {formatUsd(n(bucket.high))}</td>
+      <td className="num">{share(bucket.share)}</td>
+      <td className="num">{distance === null ? <span className="muted">—</span> : pct(distance)}</td>
     </tr>
   );
 }
