@@ -1,12 +1,13 @@
 import type { Status } from "../api/types";
 import { type ThemeChoice, useTheme } from "../lib/theme";
 
-export type PageId = "dashboard" | "balance" | "market" | "chat";
+export type PageId = "dashboard" | "balance" | "market" | "analysis" | "chat";
 
 export const PAGES: { id: PageId; label: string; icon: string }[] = [
   { id: "dashboard", label: "자산 대시보드", icon: "◧" },
   { id: "balance", label: "잔고 · CSV 가져오기", icon: "⇪" },
   { id: "market", label: "가격 · 뉴스", icon: "◷" },
+  { id: "analysis", label: "종목 분석", icon: "⌁" },
   { id: "chat", label: "채팅", icon: "✦" },
 ];
 

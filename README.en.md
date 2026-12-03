@@ -26,6 +26,7 @@ Finiy currently has **core features for organizing and valuing assets, a local i
 - Confirm and back up before asset or limit changes, and keep existing data intact on errors
 - Pick the right feature for a chat request and show results as local cards (the free Gemini tier only selects tools; asset figures are never sent)
 - Fetch prices and news from an external provider (Massive free tier)
+- Stock analysis: from daily bars, period returns, distance from the 50/200-day moving averages, and support/resistance from swing points and volume profile, with a simple closing-price chart (past statistics, not buy/sell advice; the live daily-bar call was verified on 2026-12-03)
 
 Live calls to Gemini and Massive were verified with synthetic examples on 2026-11-28. Real-world use with actual assets is still to be checked.
 

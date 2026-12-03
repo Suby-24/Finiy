@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api/client";
 import { useApi } from "./api/useApi";
 import Sidebar, { type PageId, PAGES } from "./components/Sidebar";
+import Analysis from "./pages/Analysis";
 import Balance from "./pages/Balance";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
@@ -35,6 +36,7 @@ export default function App() {
         {page === "dashboard" && <Dashboard />}
         {page === "balance" && <Balance />}
         {page === "market" && <Market status={status.data} />}
+        {page === "analysis" && <Analysis status={status.data} />}
         {page === "chat" && <Chat />}
       </main>
     </div>

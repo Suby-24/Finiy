@@ -149,7 +149,7 @@ export interface NewsResponse {
 
 export interface LogEntry {
   at: string;
-  kind: "price" | "news" | "manual" | "demo";
+  kind: "price" | "news" | "manual" | "demo" | "bars";
   requested: string[];
   succeeded: string[];
   failed: string[];
@@ -158,7 +158,7 @@ export interface LogEntry {
 
 export interface Job {
   id: string;
-  kind: "price" | "news";
+  kind: "price" | "news" | "bars";
   status: "running" | "succeeded" | "failed";
   done: number;
   total: number;
@@ -197,4 +197,64 @@ export interface ChatResponse {
   pending: { action_id: string; tool: string; args: Record<string, unknown>; label: string }[];
   text: string | null;
   error: string | null;
+}
+
+// Stock chart analysis (6b). Decimal values arrive as strings; past statistics only.
+export type ChartPeriod = "3m" | "6m" | "1y" | "2y";
+
+export interface PeriodReturn {
+  target_date: string;
+  base_date: string;
+  base_close: string;
+  pct: string;
+}
+
+export interface SwingLevel {
+  price: string;
+  low: string;
+  high: string;
+  touches: number;
+  last_date: string;
+  distance_pct: string;
+}
+
+export interface VolumeBucket {
+  index: number;
+  low: string;
+  high: string;
+  mid: string;
+  volume: string;
+  share: string;
+}
+
+export interface VolumeLevel extends VolumeBucket {
+  distance_pct: string;
+}
+
+export interface ChartAnalysis {
+  ticker: string;
+  period: ChartPeriod;
+  as_of: string;
+  bars_used: number;
+  bars_stored: number;
+  close: string;
+  returns: Record<"1w" | "1m" | "3m" | "6m" | "1y", PeriodReturn | null>;
+  sma: Record<"50" | "200", string | null>;
+  sma_deviation_pct: Record<"50" | "200", string | null>;
+  swing: { supports: SwingLevel[]; resistances: SwingLevel[] };
+  volume_profile: {
+    buckets: VolumeBucket[];
+    current_bucket: number | null;
+    threshold_volume: string;
+    supports: VolumeLevel[];
+    resistances: VolumeLevel[];
+  };
+  series: { date: string; close: string }[];
+  warnings: string[];
+}
+
+export interface ChartResponse {
+  analysis: ChartAnalysis;
+  held: boolean;
+  fetch: { from_date: string; to_date: string; fetched_at: string } | null;
 }

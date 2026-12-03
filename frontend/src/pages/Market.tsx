@@ -6,7 +6,7 @@ import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../component
 import { formatDateTime, formatSignedPct, formatSignedUsd, formatUsd, n, pnlTone, today } from "../lib/format";
 
 const SOURCE = { massive: ["Massive", "neutral"], manual: ["수동 입력", "warn"], demo: ["데모", "info"] } as const;
-const LOG_LABEL = { price: "가격 갱신", news: "뉴스 갱신", manual: "직접 입력", demo: "데모 데이터" } as const;
+const LOG_LABEL = { price: "가격 갱신", news: "뉴스 갱신", manual: "직접 입력", demo: "데모 데이터", bars: "일봉 조회" } as const;
 
 function refreshBlocked(status?: Status): string | null {
   if (!status) return "연결 확인 중";

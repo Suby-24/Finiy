@@ -1,4 +1,6 @@
 import type {
+  ChartPeriod,
+  ChartResponse,
   ChatResponse,
   ChatStatus,
   ImportPreview,
@@ -72,5 +74,8 @@ export const api = {
   chatStatus: () => request<ChatStatus>("GET", "/api/chat/status"),
   chat: (message: string) => request<ChatResponse>("POST", "/api/chat", { message }),
   confirmChat: (action_id: string) => request<{ job: Job }>("POST", "/api/chat/confirm", { action_id, confirm: true }),
+  chart: (ticker: string, period: ChartPeriod) =>
+    request<ChartResponse>("GET", `/api/chart/${encodeURIComponent(ticker)}?period=${period}`),
+  refreshChart: (ticker: string) => request<{ job: Job }>("POST", `/api/chart/${encodeURIComponent(ticker)}/refresh`, {}),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

@@ -31,6 +31,13 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS news_fetches ("
     "ticker TEXT NOT NULL, source TEXT NOT NULL, window_start TEXT NOT NULL, "
     "window_end TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (ticker, source))",
+    "CREATE TABLE IF NOT EXISTS daily_bars ("
+    "ticker TEXT NOT NULL, bar_date TEXT NOT NULL, source TEXT NOT NULL, "
+    "open TEXT NOT NULL, high TEXT NOT NULL, low TEXT NOT NULL, close TEXT NOT NULL, "
+    "volume TEXT NOT NULL, vwap TEXT, PRIMARY KEY (ticker, bar_date, source))",
+    "CREATE TABLE IF NOT EXISTS bar_fetches ("
+    "ticker TEXT NOT NULL, source TEXT NOT NULL, from_date TEXT NOT NULL, "
+    "to_date TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (ticker, source))",
 )
 
 

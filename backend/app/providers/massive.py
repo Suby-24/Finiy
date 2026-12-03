@@ -4,6 +4,8 @@ Free "Stocks Basic" plan per official docs read on 2026-11-27: 5 requests/minute
 end-of-day data, 2 years of history, personal/non-professional use only, no redistribution.
 Live check 2026-11-28 (user-approved, AAPL): base URL, Bearer header, /prev and /reference/news
 response shapes confirmed. Only the ticker (and a date window for news) is sent.
+Custom Bars (/v2/aggs/ticker/{T}/range/1/day/...) live check 2026-12-03 (user-approved, AAPL):
+501 bars for 2 years in one response (no next_url), fields o/h/l/c/v/vw/n/t.
 """
 
 import json
@@ -14,10 +16,11 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from app.schemas.chart import DailyBar
 from app.schemas.market import NewsItem, PriceQuote
 from app.services.tickers import normalize_ticker
 
@@ -129,6 +132,28 @@ class MassiveClient:
             fetched_at=self.now(),
         )
 
+    def daily_bars(self, ticker: str, start: date, end: date) -> list[DailyBar]:
+        """Split-adjusted daily bars in [start, end], oldest first (one request).
+
+        GET /v2/aggs/ticker/{ticker}/range/1/day/{start}/{end}. Only the ticker and dates are sent.
+        """
+        ticker = normalize_ticker(ticker)
+        payload = self._get(
+            f"/v2/aggs/ticker/{urllib.parse.quote(ticker, safe='')}/range/1/day/"
+            f"{start.isoformat()}/{end.isoformat()}",
+            {"adjusted": "true", "sort": "asc", "limit": "50000"},
+        )
+        results = payload.get("results")
+        if results is None:
+            return []
+        if not isinstance(results, list):
+            raise ProviderError(f"Unexpected daily bar payload for {ticker}")
+        bars: dict[date, DailyBar] = {}
+        for raw in results:
+            bar = _parse_bar(raw, ticker)
+            bars[bar.bar_date] = bar
+        return [bars[day] for day in sorted(bars)]
+
     def news(
         self, ticker: str, since: datetime, until: datetime, limit: int = 100
     ) -> list[NewsItem]:
@@ -157,6 +182,34 @@ class MassiveClient:
             if item is not None:
                 items.append(item)
         return items
+
+
+def _parse_bar(raw: object, ticker: str) -> DailyBar:
+    """Reject the whole response on a malformed bar, so indicators never use partial data."""
+    if not isinstance(raw, dict):
+        raise ProviderError(f"Unexpected daily bar for {ticker}")
+    try:
+        values = {key: Decimal(str(raw[key])) for key in ("o", "h", "l", "c", "v")}
+        vwap = Decimal(str(raw["vw"])) if raw.get("vw") is not None else None
+        start_ms = int(raw["t"])
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        raise ProviderError(f"Daily bar for {ticker} lacks OHLCV/timestamp") from None
+    if not all(value.is_finite() for value in values.values()):
+        raise ProviderError(f"Invalid daily bar values for {ticker}")
+    trading_day = datetime.fromtimestamp(start_ms / 1000, UTC).astimezone(_EASTERN).date()
+    try:
+        return DailyBar(
+            ticker=ticker,
+            bar_date=trading_day,
+            open=values["o"],
+            high=values["h"],
+            low=values["l"],
+            close=values["c"],
+            volume=values["v"],
+            vwap=vwap if vwap is not None and vwap.is_finite() and vwap > 0 else None,
+        )
+    except ValueError:
+        raise ProviderError(f"Inconsistent daily bar for {ticker} on {trading_day}") from None
 
 
 def _text(value: object) -> str | None:
