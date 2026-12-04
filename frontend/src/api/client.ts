@@ -1,6 +1,7 @@
 import type {
   ChartPeriod,
   ChartResponse,
+  SignalResponse,
   ChatResponse,
   ChatStatus,
   ImportPreview,
@@ -77,5 +78,6 @@ export const api = {
   chart: (ticker: string, period: ChartPeriod) =>
     request<ChartResponse>("GET", `/api/chart/${encodeURIComponent(ticker)}?period=${period}`),
   refreshChart: (ticker: string) => request<{ job: Job }>("POST", `/api/chart/${encodeURIComponent(ticker)}/refresh`, {}),
+  signal: (ticker: string) => request<SignalResponse>("GET", `/api/signal/${encodeURIComponent(ticker)}`),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

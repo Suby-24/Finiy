@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiFailure, api } from "../api/client";
-import type { ChartPeriod, ChartResponse, Job, Status, SwingLevel, VolumeBucket } from "../api/types";
+import type { ChartPeriod, ChartResponse, Job, SignalResponse, SignalVariable, Status, SwingLevel, VolumeBucket, VariableScore } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
-import { formatDateTime, formatSignedPct, formatUsd, n } from "../lib/format";
+import { formatDateTime, formatPct, formatSignedPct, formatUsd, n } from "../lib/format";
 
 // Display only: every number below was calculated and rounded by the Python backend.
 const PERIODS: { id: ChartPeriod; label: string }[] = [
@@ -36,6 +36,7 @@ export default function Analysis({ status }: { status?: Status }) {
   const [ticker, setTicker] = useState<string>();
   const [period, setPeriod] = useState<ChartPeriod>("1y");
   const chart = useApi<ChartResponse | null>(() => (ticker ? api.chart(ticker, period) : Promise.resolve(null)), `${ticker}|${period}`);
+  const signal = useApi<SignalResponse | null>(() => (ticker ? api.signal(ticker) : Promise.resolve(null)), ticker ?? "");
   const [job, setJob] = useState<Job>();
   const [jobError, setJobError] = useState<ApiFailure>();
   const blocked = blockedReason(status);
@@ -59,17 +60,18 @@ export default function Analysis({ status }: { status?: Status }) {
     setJobError(undefined);
   };
 
-  const fetchBars = async () => {
-    if (!ticker) return;
-    if (!window.confirm(`Massive에 티커 ${ticker}와 조회 기간(최근 2년)만 보냅니다. 일봉을 받을까요?`)) return;
+  const fetchBars = async (target = ticker) => {
+    if (!target) return;
+    if (!window.confirm(`Massive에 티커 ${target}와 조회 기간(최근 2년)만 보냅니다. 일봉을 받을까요?`)) return;
     setJobError(undefined);
     try {
-      const finished = await runJob(() => api.refreshChart(ticker), api.job, setJob);
+      const finished = await runJob(() => api.refreshChart(target), api.job, setJob);
       if (finished.status === "failed") setJobError(new ApiFailure(0, "job_failed", finished.error ?? "일봉 조회 실패"));
     } catch (e) {
       setJobError(e as ApiFailure);
     } finally {
       void chart.reload();
+      void signal.reload();
     }
   };
 
@@ -83,7 +85,7 @@ export default function Analysis({ status }: { status?: Status }) {
         title="종목 분석"
         subtitle="저장된 일봉으로 계산합니다. '일봉 받기'를 누를 때만 Massive에 티커와 조회 기간을 보냅니다."
         actions={
-          <button className="btn" disabled={!ticker || !!blocked || running} title={blocked ?? undefined} onClick={fetchBars}>
+          <button className="btn" disabled={!ticker || !!blocked || running} title={blocked ?? undefined} onClick={() => fetchBars()}>
             일봉 받기 (외부 연결)
           </button>
         }
@@ -132,7 +134,13 @@ export default function Analysis({ status }: { status?: Status }) {
       ) : chart.error ? (
         <ErrorBox error={chart.error} onRetry={chart.reload} />
       ) : data ? (
-        <Result key={`${data.analysis.ticker}|${data.analysis.period}`} data={data} />
+        <>
+          {signal.data && (
+            <SignalCard data={signal.data} fetchSpy={blocked || running ? undefined : () => fetchBars(signal.data!.benchmark.ticker)} />
+          )}
+          {signal.error && <ErrorBox error={signal.error} onRetry={signal.reload} />}
+          <Result key={`${data.analysis.ticker}|${data.analysis.period}`} data={data} />
+        </>
       ) : null}
     </>
   );
@@ -143,6 +151,116 @@ function jobResultText(job: Job): string {
   const item = items[0];
   if (!item) return "완료";
   return item.status === "skipped" ? `오늘 이미 받았습니다 (일봉 ${item.count}개).` : `일봉 ${item.count}개를 받았습니다.`;
+}
+
+const VAR_LABEL: Record<SignalVariable, string> = {
+  A1: "A1 52주 범위 위치",
+  A3: "A3 200일 평균 대비",
+  B1: "B1 SPY 대비 12개월 수익률",
+  B2: "B2 거래량 (20일 ÷ 1년 평균)",
+  C1: "C1 아래 지지선까지 거리",
+};
+const VAR_RULE: Record<SignalVariable, string> = {
+  A1: "최저 0% → 100점, 최고 100% → 0점",
+  A3: "−20% 이하 100점, +20% 이상 0점",
+  B1: "−30%p 이하 100점, +30%p 이상 0점",
+  B2: "0.5배 이하 100점, 1.5배 이상 0점",
+  C1: "0% 100점, 10% 이상 0점, 지지선 없으면 0점",
+};
+const REASON_LABEL: Record<string, string> = {
+  short_history: "일봉 부족",
+  flat_range: "52주 최고가 = 최저가",
+  zero_volume: "1년 평균 거래량 0",
+  no_support: "현재가 아래 지지선 없음",
+  no_benchmark: "SPY 일봉 없음",
+  benchmark_not_aligned: "SPY 마지막 일봉 날짜가 다름",
+  benchmark_short_history: "SPY 일봉 부족",
+};
+const BUY_LABEL = { buy_candidate: ["매수 후보", "good"], watch: ["관찰", "info"], none: ["해당 없음", "neutral"] } as const;
+const SPY_REASONS = ["no_benchmark", "benchmark_not_aligned", "benchmark_short_history"];
+
+function rawText(v: VariableScore): string {
+  if (v.raw === null) return "—";
+  if (v.key === "B2") return `${n(v.raw).toFixed(4)}배`;
+  if (v.key === "A1" || v.key === "C1") return `${n(v.raw).toFixed(2)}%`;
+  return v.key === "B1" ? `${pct(v.raw).replace("%", "%p")}` : pct(v.raw);
+}
+
+function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () => void }) {
+  const s = data.signal;
+  const spyMissing = s.variables.some((v) => v.reason && SPY_REASONS.includes(v.reason));
+  const limit = data.weight_limit;
+  return (
+    <Card title="매수·매도 규칙 점수" extra={<span className="muted small">기준일 {s.as_of} · 사용자가 정한 규칙의 결과</span>}>
+      <Notice tone="warn">투자 권고가 아닙니다. 매수·매도는 직접 판단해서 하세요.</Notice>
+      <p>
+        매수 점수{" "}
+        {s.buy_score === null ? (
+          <span className="muted">계산 불가 (아래 사유)</span>
+        ) : (
+          <>
+            <strong>{s.buy_score}</strong> → <Badge tone={BUY_LABEL[s.buy_verdict!][1]}>{BUY_LABEL[s.buy_verdict!][0]}</Badge>
+          </>
+        )}
+        {data.held && (
+          <>
+            {" · "}매도 점수{" "}
+            {s.sell_score === null ? (
+              <span className="muted">계산 불가</span>
+            ) : (
+              <>
+                <strong>{s.sell_score}</strong> → {s.sell_verdict === "sell_review" ? <Badge tone="warn">매도 검토</Badge> : <Badge>해당 없음</Badge>}
+              </>
+            )}
+          </>
+        )}
+        {limit?.status === "exceeded" && (
+          <>
+            {" · "}
+            <Badge tone="warn">비중 조절</Badge> <span className="small">비중 {formatPct(n(limit.weight_pct))} &gt; 상한 {formatPct(n(limit.limit_pct))}</span>
+          </>
+        )}
+      </p>
+      <p className="muted small">
+        판정: 매수 70 이상 매수 후보, 50~70 관찰. {data.held ? "매도 점수 70 이상 매도 검토 (A1·A3 뒤집은 값의 평균). " : "매도 점수는 보유 종목에만 표시합니다. "}
+        {limit?.status === "unknown" && "비중 상한 확인에는 모든 보유 종목의 가격이 필요합니다. "}
+      </p>
+      {s.new_low && (
+        <Notice tone="warn">최근 20거래일 안에 52주 신저가가 나왔습니다. 매수 후보는 관찰로 한 단계 낮춥니다.</Notice>
+      )}
+      {s.warnings.map((w) => (
+        <Notice key={w} tone="warn">{WARNING_LABEL[w] ?? w}</Notice>
+      ))}
+      {spyMissing && (
+        <Notice tone="info">
+          B1을 계산하려면 같은 날짜까지의 SPY 일봉이 필요합니다.{" "}
+          <button className="btn btn-small" disabled={!fetchSpy} onClick={fetchSpy}>SPY 일봉 받기 (외부 연결)</button>
+        </Notice>
+      )}
+      <table className="table">
+        <thead>
+          <tr><th>변수</th><th className="num">값</th><th className="num">점수</th><th className="num">가중치</th><th>점수 기준</th></tr>
+        </thead>
+        <tbody>
+          {s.variables.map((v) => (
+            <tr key={v.key}>
+              <td>{VAR_LABEL[v.key]}</td>
+              <td className="num">
+                {rawText(v)}
+                {v.key === "C1" && s.support_price && <span className="muted small"> (지지 {formatUsd(n(s.support_price))})</span>}
+              </td>
+              <td className="num">{v.score ?? <span className="muted">—</span>}</td>
+              <td className="num">{v.weight}</td>
+              <td className="small">
+                {v.reason ? <span className="muted">{REASON_LABEL[v.reason] ?? v.reason}</span> : VAR_RULE[v.key]}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {s.benchmark_as_of && <p className="muted small">SPY 기준일 {s.benchmark_as_of}</p>}
+    </Card>
+  );
 }
 
 // A level the user picked from a table. Swing levels are lines; volume buckets are bands.

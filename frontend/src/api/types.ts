@@ -258,3 +258,35 @@ export interface ChartResponse {
   held: boolean;
   fetch: { from_date: string; to_date: string; fetched_at: string } | null;
 }
+
+export type SignalVariable = "A1" | "A3" | "B1" | "B2" | "C1";
+
+export interface VariableScore {
+  key: SignalVariable;
+  raw: string | null;
+  score: string | null;
+  weight: number;
+  reason: string | null;
+}
+
+export interface SignalScore {
+  ticker: string;
+  as_of: string;
+  close: string;
+  variables: VariableScore[];
+  buy_score: string | null;
+  buy_verdict: "buy_candidate" | "watch" | "none" | null;
+  new_low: boolean | null;
+  sell_score: string | null;
+  sell_verdict: "sell_review" | "none" | null;
+  support_price: string | null;
+  benchmark_as_of: string | null;
+  warnings: string[];
+}
+
+export interface SignalResponse {
+  signal: SignalScore;
+  held: boolean;
+  weight_limit: { status: "exceeded" | "within" | "not_set" | "unknown"; weight_pct: string | null; limit_pct: string | null } | null;
+  benchmark: { ticker: string; fetch: { from_date: string; to_date: string; fetched_at: string } | null };
+}
