@@ -1,6 +1,7 @@
 """Local SQLite cache for prices and news, separate from the balance database.
 
-Only tickers and public market data are stored here; no quantities, cash, or costs.
+Only tickers, public market data and backtest statistics are stored here; no quantities,
+cash, or costs.
 """
 
 import json
@@ -38,6 +39,14 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS bar_fetches ("
     "ticker TEXT NOT NULL, source TEXT NOT NULL, from_date TEXT NOT NULL, "
     "to_date TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (ticker, source))",
+    "CREATE TABLE IF NOT EXISTS backtest_runs ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, run_at TEXT NOT NULL, tickers TEXT NOT NULL, "
+    "missing TEXT NOT NULL, scored_samples INTEGER NOT NULL, skipped_samples INTEGER NOT NULL, "
+    "sample_from TEXT, sample_to TEXT)",
+    "CREATE TABLE IF NOT EXISTS backtest_results ("
+    "run_id INTEGER NOT NULL REFERENCES backtest_runs(id) ON DELETE CASCADE, "
+    "set_index INTEGER NOT NULL, weights TEXT NOT NULL, stats TEXT NOT NULL, "
+    "PRIMARY KEY (run_id, set_index))",
 )
 
 

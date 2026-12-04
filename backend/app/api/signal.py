@@ -1,20 +1,28 @@
-"""Buy/sell rule scores (docs/signal-score-draft.md). Reads the local cache only; no network.
+"""Buy/sell rule scores and their backtest (docs/signal-score-draft.md). Disabled in demo mode.
 
-SPY bars (for B1) are fetched with the existing POST /api/chart/SPY/refresh. Disabled in demo mode.
-Results of user-defined rules, not investment advice; the user places all trades.
+Only POST /api/signal/bars/refresh contacts Massive (tickers and a date window only). Scores and
+backtests read the local cache. Results of user-defined rules, not investment advice; the user
+places all trades.
 """
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.chart import _ticker
 from app.api.deps import settings
 from app.api.errors import ApiError
 from app.config import Settings
-from app.services.daily_bars import eastern_date, last_bar_fetch, load_bars
+from app.providers.massive import ProviderNotConfigured
+from app.schemas.signal import MAX_BACKTEST_TICKERS, MAX_WEIGHT_SETS, SignalWeights
+from app.services.backtest_store import delete_backtest, list_backtests, save_backtest
+from app.services.daily_bars import eastern_date, last_bar_fetch, load_bars, refresh_bars
+from app.services.market_cache import add_refresh_log, initialize_market_db
 from app.services.overview import held_tickers, report_payload
-from app.services.signal_score import score_signal
+from app.services.signal_backtest import run_backtest
+from app.services.signal_score import DEFAULT_WEIGHTS, score_signal
+from app.services.tickers import normalize_ticker
 
 router = APIRouter(prefix="/api")
 
@@ -33,6 +41,97 @@ def _weight_limit(cfg: Settings, ticker: str) -> dict:
     return {k: check[k] for k in ("status", "weight_pct", "limit_pct")}
 
 
+class BarsRefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tickers: list[str] = Field(min_length=1, max_length=MAX_BACKTEST_TICKERS + 1)
+    force: bool = False
+
+
+class BacktestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tickers: list[str] = Field(min_length=1, max_length=MAX_BACKTEST_TICKERS)
+    # The first set is always the confirmed default; these are the alternatives to compare.
+    alternatives: list[SignalWeights] = Field(default_factory=list, max_length=MAX_WEIGHT_SETS - 1)
+
+
+def _tickers(cfg: Settings, raw: list[str]) -> list[str]:
+    if cfg.demo:
+        raise ApiError(403, "demo_mode", "Stock analysis is disabled in demo mode")
+    try:
+        return list(dict.fromkeys(normalize_ticker(t) for t in raw))
+    except ValueError as error:
+        raise ApiError(422, "validation_error", str(error)) from None
+
+
+@router.post("/signal/bars/refresh")
+def refresh_many_bars(
+    body: BarsRefreshRequest, request: Request, cfg: Settings = Depends(settings)
+) -> dict:
+    """One job, one Massive client, so the free-plan spacing holds across tickers."""
+    tickers = _tickers(cfg, body.tickers)
+    try:
+        provider = request.app.state.provider_factory()
+    except ProviderNotConfigured as error:
+        raise ApiError(400, "provider_not_configured", str(error)) from None
+    initialize_market_db(cfg.market_db)
+
+    def work(progress):
+        succeeded, failed = [], []
+        for ticker in tickers:
+            try:
+                outcome = refresh_bars(
+                    cfg.market_db, ticker, provider, datetime.now(UTC), force=body.force
+                )
+            except Exception as error:  # keep going; stored bars stay as they were
+                failed.append(ticker)
+                progress({"ticker": ticker, "status": "failed", "error": str(error)})
+                continue
+            if outcome["status"] == "updated":
+                succeeded.append(ticker)
+            progress(outcome)
+        add_refresh_log(
+            cfg.market_db,
+            "bars",
+            requested=tickers,
+            succeeded=succeeded,
+            failed=failed,
+            note="backtest list",
+        )
+        return {"updated": len(succeeded), "failed": len(failed)}
+
+    return {"job": request.app.state.jobs.start("bars", len(tickers), work)}
+
+
+@router.post("/signal/backtest")
+def backtest(body: BacktestRequest, cfg: Settings = Depends(settings)) -> dict:
+    tickers = _tickers(cfg, body.tickers)
+    benchmark = load_bars(cfg.market_db, BENCHMARK)
+    if not benchmark:
+        raise ApiError(400, "no_benchmark", "SPY daily bars are needed; fetch them first")
+    weight_sets = [SignalWeights(**DEFAULT_WEIGHTS), *body.alternatives]
+    result = run_backtest({t: load_bars(cfg.market_db, t) for t in tickers}, benchmark, weight_sets)
+    initialize_market_db(cfg.market_db)
+    run_id = save_backtest(cfg.market_db, result, datetime.now(UTC))
+    return {"id": run_id, "result": result.model_dump(mode="json")}
+
+
+@router.get("/signal/backtests")
+def backtests(cfg: Settings = Depends(settings)) -> dict:
+    if cfg.demo:
+        raise ApiError(403, "demo_mode", "Stock analysis is disabled in demo mode")
+    return {"runs": list_backtests(cfg.market_db)}
+
+
+@router.delete("/signal/backtests/{run_id}")
+def remove_backtest(run_id: int, cfg: Settings = Depends(settings)) -> dict:
+    if cfg.demo:
+        raise ApiError(403, "demo_mode", "Stock analysis is disabled in demo mode")
+    if not cfg.market_db.exists() or not delete_backtest(cfg.market_db, run_id):
+        raise ApiError(404, "not_found", f"No saved backtest {run_id}")
+    return {"deleted": run_id}
+
+
+# Declared last so /signal/backtests is not read as a ticker.
 @router.get("/signal/{ticker}")
 def signal(ticker: str, cfg: Settings = Depends(settings)) -> dict:
     ticker = _ticker(cfg, ticker)

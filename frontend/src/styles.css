@@ -302,3 +302,9 @@ button.chip.active { color: var(--on-accent); }
 .row-pick { cursor: pointer; }
 .row-pick:hover td { background: var(--accent-soft); }
 .row-pick.picked td { background: var(--accent-soft); font-weight: 600; }
+
+/* Backtest page */
+.ticker-list { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; resize: vertical; }
+.weight-input { width: 4.5em; text-align: right; }
+.table-wrap { overflow-x: auto; margin-bottom: 12px; }
+.table-wrap h4 { margin: 12px 0 6px; font-size: 14px; }

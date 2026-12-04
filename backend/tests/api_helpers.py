@@ -33,3 +33,6 @@ class ApiClient:
 
     def post(self, path: str, json=None, **kw):
         return self.request("POST", path, json=json, **kw)
+
+    def delete(self, path: str, **kw):
+        return self.request("DELETE", path, **kw)

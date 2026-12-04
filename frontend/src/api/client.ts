@@ -2,6 +2,9 @@ import type {
   ChartPeriod,
   ChartResponse,
   SignalResponse,
+  BacktestResult,
+  BacktestRun,
+  Weights,
   ChatResponse,
   ChatStatus,
   ImportPreview,
@@ -28,7 +31,7 @@ export class ApiFailure extends Error {
   }
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -79,5 +82,10 @@ export const api = {
     request<ChartResponse>("GET", `/api/chart/${encodeURIComponent(ticker)}?period=${period}`),
   refreshChart: (ticker: string) => request<{ job: Job }>("POST", `/api/chart/${encodeURIComponent(ticker)}/refresh`, {}),
   signal: (ticker: string) => request<SignalResponse>("GET", `/api/signal/${encodeURIComponent(ticker)}`),
+  refreshManyBars: (tickers: string[]) => request<{ job: Job }>("POST", "/api/signal/bars/refresh", { tickers }),
+  backtest: (tickers: string[], alternatives: Weights[]) =>
+    request<{ id: number; result: BacktestResult }>("POST", "/api/signal/backtest", { tickers, alternatives }),
+  backtests: () => request<{ runs: BacktestRun[] }>("GET", "/api/signal/backtests"),
+  deleteBacktest: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/backtests/${id}`, {}),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

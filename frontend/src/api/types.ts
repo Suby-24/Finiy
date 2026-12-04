@@ -290,3 +290,36 @@ export interface SignalResponse {
   weight_limit: { status: "exceeded" | "within" | "not_set" | "unknown"; weight_pct: string | null; limit_pct: string | null } | null;
   benchmark: { ticker: string; fetch: { from_date: string; to_date: string; fetched_at: string } | null };
 }
+
+export type Weights = Record<SignalVariable, number>;
+export type Horizon = "4w" | "13w";
+export type Bucket = "high" | "mid" | "low";
+
+export interface BucketStats {
+  samples: number;
+  tickers: number;
+  mean: string | null;
+  median: string | null;
+  positive_pct: string | null;
+  few_samples: boolean;
+}
+
+export interface WeightSetResult {
+  weights: Weights;
+  stats: Record<Horizon, Record<Bucket, BucketStats>>;
+}
+
+export interface BacktestResult {
+  tickers: string[];
+  missing: string[];
+  scored_samples: number;
+  skipped_samples: number;
+  sample_from: string | null;
+  sample_to: string | null;
+  results: WeightSetResult[];
+}
+
+export interface BacktestRun extends BacktestResult {
+  id: number;
+  run_at: string;
+}
