@@ -139,7 +139,11 @@ export default function Analysis({ status }: { status?: Status }) {
             <SignalCard data={signal.data} fetchSpy={blocked || running ? undefined : () => fetchBars(signal.data!.benchmark.ticker)} />
           )}
           {signal.error && <ErrorBox error={signal.error} onRetry={signal.reload} />}
-          <Result key={`${data.analysis.ticker}|${data.analysis.period}`} data={data} />
+          <Result
+            key={`${data.analysis.ticker}|${data.analysis.period}`}
+            data={data}
+            averageCost={balance.data?.balance?.holdings.find((h) => h.ticker === data.analysis.ticker)?.average_cost}
+          />
         </>
       ) : null}
     </>
@@ -271,7 +275,8 @@ type Picked =
 const MAX_PICKED = 2;
 const COLOR = { support: "var(--good)", resistance: "var(--bad)", current: "var(--accent)" } as const;
 
-function Result({ data }: { data: ChartResponse }) {
+// averageCost: the user's stored average cost for a held ticker; shown locally, never sent out.
+function Result({ data, averageCost }: { data: ChartResponse; averageCost?: string }) {
   const a = data.analysis;
   const series = a.series.map((p) => ({ date: p.date, close: n(p.close) }));
   const current = a.volume_profile.current_bucket === null ? undefined : a.volume_profile.buckets[a.volume_profile.current_bucket];
@@ -291,6 +296,7 @@ function Result({ data }: { data: ChartResponse }) {
           기준일 {a.as_of} · 종가 {formatUsd(n(a.close))} · 계산 기간 일봉 {a.bars_used}개 (저장 {a.bars_stored}개){" "}
           {data.held ? <Badge tone="info">보유</Badge> : <Badge>미보유</Badge>}
           {data.fetch && <span className="muted"> · 마지막 조회 {formatDateTime(data.fetch.fetched_at)}</span>}
+          {averageCost && <span> · 평단가 {formatUsd(n(averageCost))}</span>}
         </p>
         {a.warnings.map((w) => (
           <Notice key={w} tone="warn">{WARNING_LABEL[w] ?? w}</Notice>
@@ -307,6 +313,15 @@ function Result({ data }: { data: ChartResponse }) {
               ) : (
                 <ReferenceArea key={p.key} y1={p.y1} y2={p.y2} fill={COLOR[p.kind]} fillOpacity={0.15} stroke={COLOR[p.kind]} strokeOpacity={0.4} ifOverflow="extendDomain" />
               ),
+            )}
+            {averageCost && (
+              <ReferenceLine
+                y={n(averageCost)}
+                stroke="var(--warn)"
+                strokeWidth={1.5}
+                ifOverflow="extendDomain"
+                label={{ value: `평단 ${formatUsd(n(averageCost))}`, position: "insideTopLeft", fill: "var(--warn)", fontSize: 11 }}
+              />
             )}
             <Line type="linear" dataKey="close" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
           </LineChart>
