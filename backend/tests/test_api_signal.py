@@ -43,7 +43,7 @@ def test_held_ticker_has_sell_score_and_weight_limit(api) -> None:
     body = api.get("/api/signal/aapl").json()
     signal = body["signal"]
     assert body["held"] is True and signal["ticker"] == "AAPL"
-    assert signal["buy_score"] == "56.8" and signal["buy_verdict"] == "watch"
+    assert signal["buy_score"] == "40.8" and signal["buy_verdict"] == "none"
     assert signal["sell_score"] == "32.4" and signal["sell_verdict"] == "none"
     assert "stale_bars" in signal["warnings"]  # synthetic bars end in 2025
     # No cached prices -> valuation incomplete -> F1 unknown
@@ -122,7 +122,7 @@ def test_backtest_saves_lists_and_deletes(api) -> None:
     assert response.status_code == 200, response.text
     run = response.json()
     assert run["result"]["missing"] == ["NONE"]
-    assert [r["weights"]["A1"] for r in run["result"]["results"]] == [25, 40]
+    assert [r["weights"]["C1"] for r in run["result"]["results"]] == [70, 20]
     runs = api.get("/api/signal/backtests").json()["runs"]
     assert [r["id"] for r in runs] == [run["id"]]
     assert runs[0]["results"] == run["result"]["results"]

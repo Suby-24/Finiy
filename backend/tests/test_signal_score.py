@@ -99,13 +99,13 @@ def test_wave_scores_match_hand_calculation() -> None:
     # Swing lows at 89 every 40 bars -> support 89, (95 - 89) / 95 = 6.32%
     assert result.support_price == D("89.00")
     assert (v["C1"].raw, v["C1"].score) == (D("6.32"), D("36.8"))
-    # (72.7*25 + 62.5*25 + 50*25 + 50*10 + 36.8*15) / 100 = 56.82
-    assert result.buy_score == D("56.8") and result.buy_verdict == "watch"
+    # Default weights 0/0/0/30/70: (50*30 + 36.8*70) / 100 = 40.76
+    assert result.buy_score == D("40.8") and result.buy_verdict == "none"
     assert result.new_low is True
     # ((100 - 72.7) + (100 - 62.5)) / 2 = 32.4
     assert result.sell_score == D("32.4") and result.sell_verdict == "none"
     assert result.benchmark_as_of == bars[-1].bar_date
-    assert [v.weight for v in result.variables] == [25, 25, 25, 10, 15]
+    assert [v.weight for v in result.variables] == [0, 0, 0, 30, 70]
     assert result.warnings == []
 
 
@@ -180,4 +180,4 @@ def test_only_bars_up_to_the_last_are_used() -> None:
     bars = make_bars("XYZ", wave(320))
     spy = make_bars("SPY", wave(320))
     cut = score_signal(bars[:306], spy[:306], bars[305].bar_date)
-    assert cut.as_of == bars[305].bar_date and cut.buy_score == D("56.8")
+    assert cut.as_of == bars[305].bar_date and cut.buy_score == D("40.8")

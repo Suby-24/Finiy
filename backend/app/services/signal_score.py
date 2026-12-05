@@ -1,7 +1,8 @@
 """Buy/sell rule scores from stored daily bars. Pure functions: no I/O, no network.
 
 Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md):
-- Buy score = weighted sum of five 0-100 variable scores (weights 25/25/25/10/15):
+- Buy score = weighted sum of five 0-100 variable scores. Default weights A1/A3/B1/B2/C1 =
+  0/0/0/30/70 (user decision 2026-12-05 after backtest run 5; was 25/25/25/10/15):
   A1 position in the 52-week (252-bar) high..low range from daily highs/lows: low 100, high 0.
   A3 close vs SMA200: -20% or lower 100, +20% or higher 0.
   B1 12-month return minus SPY's over the same calendar dates: -30%p 100, +30%p 0.
@@ -25,7 +26,7 @@ from app.schemas.chart import DailyBar
 from app.schemas.signal import SignalScore, SignalVariable, VariableScore
 from app.services.chart_indicators import STALE_AFTER_DAYS, months_back, sma, swing_levels
 
-DEFAULT_WEIGHTS: dict[SignalVariable, int] = {"A1": 25, "A3": 25, "B1": 25, "B2": 10, "C1": 15}
+DEFAULT_WEIGHTS: dict[SignalVariable, int] = {"A1": 0, "A3": 0, "B1": 0, "B2": 30, "C1": 70}
 VARIABLES: tuple[SignalVariable, ...] = ("A1", "A3", "B1", "B2", "C1")
 YEAR_BARS = 252
 SMA_WINDOW = 200

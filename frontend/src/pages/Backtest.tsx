@@ -14,7 +14,7 @@ const KEY_LABEL: Record<SignalVariable, string> = {
   B2: "B2 거래량",
   C1: "C1 지지선",
 };
-const DEFAULT: Weights = { A1: 25, A3: 25, B1: 25, B2: 10, C1: 15 };
+const DEFAULT: Weights = { A1: 0, A3: 0, B1: 0, B2: 30, C1: 70 };
 const MAX_TICKERS = 30;
 const MAX_ALTERNATIVES = 3;
 const SECONDS_PER_CALL = 12; // Massive free plan: 5 requests per minute

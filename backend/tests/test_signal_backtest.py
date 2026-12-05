@@ -56,7 +56,7 @@ def test_bucket_stats() -> None:
 
 def test_total_score_uses_rounded_scores_and_weights() -> None:
     scores = {"A1": D("72.7"), "A3": D("62.5"), "B1": D("50.0"), "B2": D("50.0"), "C1": D("36.8")}
-    assert total_score(scores, DEFAULT) == D("56.8")
+    assert total_score(scores, DEFAULT) == D("40.8")  # (50*30 + 36.8*70) / 100 = 40.76
     alt = SignalWeights(A1=20, A3=20, B1=20, B2=20, C1=20)
     assert total_score(scores, alt) == D("54.4")
 
