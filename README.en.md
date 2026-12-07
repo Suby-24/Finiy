@@ -28,7 +28,7 @@ Finiy currently has **core features for organizing and valuing assets, a local i
 - Fetch prices and news from an external provider (Massive free tier)
 - Stock analysis: from daily bars, period returns, distance from the 50/200-day moving averages, and support/resistance from swing points and volume profile, with a simple closing-price chart (past statistics, not buy/sell advice; the live daily-bar call was verified on 2026-12-03)
 - Buy/sell rule scores: buy and sell scores and verdicts from user-defined variables (position in the 52-week range, distance from the 200-day average, 12-month return vs. SPY, volume decline, closeness to support) and weights, with the reason for each variable (rule results, not investment advice; the user places all trades)
-- Score backtest: recompute past weekly buy scores for chosen tickers, compare 4- and 13-week excess returns over SPY by score bucket across weight sets, and save the results locally (reference only, with two years of daily bars)
+- Score backtest: recompute past weekly buy scores for chosen tickers, compare 4- and 13-week excess returns over SPY by score bucket across weight sets, and save the results locally (reference only, with two years of daily bars). Includes split validation (choose and confirm data; confirm results are shown only after a weight set is confirmed), 95% intervals, and a forward record that compares weekly scores with later results
 
 Live calls to Gemini and Massive were verified with synthetic examples on 2026-11-28. Real-world use with actual assets is still to be checked.
 

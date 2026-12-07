@@ -1,37 +1,11 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { ApiFailure, api } from "../api/client";
-import type { BacktestResult, BacktestRun, Bucket, Horizon, Job, SignalVariable, Status, WeightSetResult, Weights } from "../api/types";
+import type { BacktestResult, BacktestRun, Horizon, Job, Status, ValidationRun, WeightSetResult, Weights } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
-import { formatDateTime, formatSignedPct, n } from "../lib/format";
-
-// Display only: scores, returns and statistics are calculated and rounded by the Python backend.
-const KEYS: SignalVariable[] = ["A1", "A3", "B1", "B2", "C1"];
-const KEY_LABEL: Record<SignalVariable, string> = {
-  A1: "A1 52주 위치",
-  A3: "A3 200일 평균",
-  B1: "B1 SPY 대비",
-  B2: "B2 거래량",
-  C1: "C1 지지선",
-};
-const DEFAULT: Weights = { A1: 0, A3: 0, B1: 0, B2: 30, C1: 70 };
-const MAX_TICKERS = 30;
-const MAX_ALTERNATIVES = 3;
-const SECONDS_PER_CALL = 12; // Massive free plan: 5 requests per minute
-const HORIZONS: { id: Horizon; label: string }[] = [
-  { id: "4w", label: "4주 뒤" },
-  { id: "13w", label: "13주 뒤" },
-];
-const BUCKETS: { id: Bucket; label: string }[] = [
-  { id: "high", label: "70 이상" },
-  { id: "mid", label: "50~70" },
-  { id: "low", label: "50 미만" },
-];
-const TICKER = /^[A-Za-z][A-Za-z0-9.-]{0,9}$/;
-
-const weightsText = (w: Weights) => KEYS.map((k) => w[k]).join("·");
-const total = (w: Weights) => KEYS.reduce((sum, k) => sum + (Number.isFinite(w[k]) ? w[k] : 0), 0);
-const pctP = (value: string | null) => (value === null ? "—" : formatSignedPct(n(value)).replace("%", "%p"));
+import { formatDateTime, n } from "../lib/format";
+import { BUCKETS, DEFAULT, HORIZONS, KEYS, KEY_LABEL, MAX_ALTERNATIVES, MAX_TICKERS, SECONDS_PER_CALL, TICKER, pctP, total, weightsText } from "../lib/signalFormat";
+import { ForwardCardBody, SpreadCells, ValidationHistory, ValidationView } from "./Validation";
 
 function parseTickers(text: string): string[] {
   const list = text.split(/[\s,]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
@@ -41,6 +15,9 @@ function parseTickers(text: string): string[] {
 export default function Backtest({ status }: { status?: Status }) {
   const balance = useApi(api.balance);
   const history = useApi(api.backtests);
+  const validations = useApi(api.validations);
+  const [validation, setValidation] = useState<ValidationRun>();
+  const [validating, setValidating] = useState(false);
   const [text, setText] = useState("");
   const [alternatives, setAlternatives] = useState<Weights[]>([]);
   const [result, setResult] = useState<BacktestResult>();
@@ -52,7 +29,7 @@ export default function Backtest({ status }: { status?: Status }) {
   const invalid = tickers.filter((t) => !TICKER.test(t));
   const tooMany = tickers.length > MAX_TICKERS;
   const badWeights = alternatives.some((w) => total(w) !== 100 || KEYS.some((k) => !Number.isInteger(w[k]) || w[k] < 0 || w[k] > 100));
-  const canRun = tickers.length > 0 && !invalid.length && !tooMany && !badWeights && !running;
+  const canRun = tickers.length > 0 && !invalid.length && !tooMany && !badWeights && !running && !validating;
   const blocked = !status ? "연결 확인 중" : !status.massive_key_configured ? "MASSIVE_API_KEY가 설정되지 않아 일봉을 받을 수 없습니다." : null;
 
   if (status?.demo) {
@@ -90,6 +67,19 @@ export default function Backtest({ status }: { status?: Status }) {
       setError(e as ApiFailure);
     } finally {
       setRunning(false);
+    }
+  };
+
+  const runValidation = async () => {
+    setValidating(true);
+    setError(undefined);
+    try {
+      setValidation((await api.validate(tickers, alternatives)).run);
+      void validations.reload();
+    } catch (e) {
+      setError(e as ApiFailure);
+    } finally {
+      setValidating(false);
     }
   };
 
@@ -181,19 +171,37 @@ export default function Backtest({ status }: { status?: Status }) {
             비교안 추가
           </button>
           {badWeights && <span className="small tone-bad">비교안의 가중치는 0~100 정수이고 합계가 100이어야 합니다.</span>}
-          <button className="btn btn-primary" disabled={!canRun} onClick={run}>{running ? "계산 중…" : "백테스트 실행"}</button>
+          <button className="btn btn-primary" disabled={!canRun} onClick={runValidation}>{validating ? "계산 중…" : "검증 실행 (분할)"}</button>
+          <button className="btn" disabled={!canRun} onClick={run}>{running ? "계산 중…" : "전체 백테스트 (표본 안)"}</button>
         </div>
-        <p className="muted small">실행은 저장된 일봉만 씁니다(외부 연결 없음). 결과는 자동으로 저장됩니다.</p>
+        <p className="muted small">
+          검증 실행은 데이터를 고르기용 70%와 확인용 30%로 나누고(종목 분할·시간 분할), 확인용 결과는 안 하나를 확정한 뒤에만 보여줍니다. 전체 백테스트는 모든 데이터를 한 번에 보므로 확인용 데이터도 미리 보게 됩니다. 둘 다 저장된 일봉만 쓰고(외부 연결 없음) 결과는 자동으로 저장됩니다.
+        </p>
       </Card>
 
       {error && <ErrorBox error={error} />}
+      {validation && (
+        <Card title="이번 검증 결과">
+          <ValidationView run={validation} onChange={(r) => { setValidation(r); void validations.reload(); }} />
+        </Card>
+      )}
       {result && (
-        <Card title="이번 결과">
+        <Card title="이번 전체 백테스트 결과 (표본 안)">
           <ResultView result={result} />
         </Card>
       )}
 
-      <Card title="지난 결과">
+      <Card title="전진 기록" extra={<span className="muted small">앞으로 쌓이는 주간 점수를 실제 결과와 비교</span>}>
+        <ForwardCardBody />
+      </Card>
+
+      <Card title="지난 검증 실행">
+        {validations.loading && !validations.data ? <Loading /> : validations.error ? <ErrorBox error={validations.error} onRetry={validations.reload} /> : (
+          <ValidationHistory runs={validations.data?.runs ?? []} onChange={validations.reload} />
+        )}
+      </Card>
+
+      <Card title="지난 전체 백테스트">
         {history.loading && !history.data ? <Loading /> : history.error ? <ErrorBox error={history.error} onRetry={history.reload} /> : (
           <History runs={history.data?.runs ?? []} onChange={history.reload} />
         )}
@@ -265,6 +273,17 @@ function StatsTable({ horizon, label, sets }: { horizon: Horizon; label: string;
               })}
             </tr>
           ))}
+          {sets.some((s) => s.spread) && (
+            <tr>
+              <td className="small">차이 (70 이상 − 50 미만)</td>
+              {sets.map((s, i) => (
+                <Fragment key={i}>
+                  <SpreadCells interval={s.spread?.[horizon]} />
+                  <td />
+                </Fragment>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

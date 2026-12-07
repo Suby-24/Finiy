@@ -304,9 +304,71 @@ export interface BucketStats {
   few_samples: boolean;
 }
 
+export type IntervalVerdict = "positive" | "negative" | "unclear" | "few_samples" | "not_computable";
+export type SplitMethod = "tickers" | "time";
+
+export interface SpreadInterval {
+  spread: string | null;
+  low: string | null;
+  high: string | null;
+  verdict: IntervalVerdict;
+}
+
 export interface WeightSetResult {
   weights: Weights;
   stats: Record<Horizon, Record<Bucket, BucketStats>>;
+  spread?: Record<Horizon, SpreadInterval> | null; // runs saved before 2026-12-07 have none
+}
+
+export interface SplitSide {
+  stats: Record<Horizon, Record<Bucket, BucketStats>>;
+  spread: Record<Horizon, SpreadInterval>;
+}
+
+export interface SplitInfo {
+  method: SplitMethod;
+  available: boolean;
+  reason: string | null;
+  choose_tickers: string[];
+  confirm_tickers: string[];
+  boundary: string | null;
+}
+
+export interface ValidationSetResult {
+  weights: Weights;
+  choose: Record<SplitMethod, SplitSide | null>;
+  confirm: Record<SplitMethod, SplitSide | null> | null; // only for the confirmed set
+}
+
+export interface ValidationRun {
+  id: number;
+  run_at: string;
+  confirmed_index: number | null;
+  confirmed_at: string | null;
+  tickers: string[];
+  missing: string[];
+  scored_samples: number;
+  skipped_samples: number;
+  sample_from: string | null;
+  sample_to: string | null;
+  splits: Record<SplitMethod, SplitInfo>;
+  results: ValidationSetResult[];
+}
+
+export interface ForwardHorizon {
+  evaluated: number;
+  pending: number;
+  stats: Record<Bucket, BucketStats>;
+  spread: SpreadInterval;
+}
+
+export interface ForwardSummary {
+  records: number;
+  scored: number;
+  first_as_of: string | null;
+  last_as_of: string | null;
+  weights_used: Weights[];
+  horizons: Record<Horizon, ForwardHorizon>;
 }
 
 export interface BacktestResult {

@@ -16,8 +16,10 @@ from app.providers.massive import ProviderNotConfigured
 from app.schemas.chart import ChartPeriod
 from app.services.chart_indicators import analyze
 from app.services.daily_bars import eastern_date, last_bar_fetch, load_bars, refresh_bars
+from app.services.forward_record import record_tickers
 from app.services.market_cache import add_refresh_log, initialize_market_db
 from app.services.overview import held_tickers
+from app.services.signal_store import initialize_signal_db
 from app.services.tickers import normalize_ticker
 
 router = APIRouter(prefix="/api")
@@ -26,6 +28,16 @@ router = APIRouter(prefix="/api")
 class BarRefreshRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     force: bool = False
+
+
+def record_forward(cfg: Settings, tickers: list[str]) -> dict:
+    """Weekly forward record (6e) after a bar refresh. A failure here never fails the refresh."""
+    try:
+        initialize_signal_db(cfg.signal_db)
+        now = datetime.now(UTC)
+        return {"forward_recorded": record_tickers(cfg.signal_db, cfg.market_db, tickers, now)}
+    except Exception as error:  # reported in the job result; the bars stay stored
+        return {"forward_error": str(error)}
 
 
 def _ticker(cfg: Settings, raw: str) -> str:
@@ -87,6 +99,6 @@ def refresh_chart_bars(
                 failed=[],
                 note=f"{outcome['count']} daily bars",
             )
-        return outcome
+        return {**outcome, **record_forward(cfg, [ticker])}
 
     return {"job": request.app.state.jobs.start("bars", 1, work)}

@@ -4,6 +4,8 @@ import type {
   SignalResponse,
   BacktestResult,
   BacktestRun,
+  ForwardSummary,
+  ValidationRun,
   Weights,
   ChatResponse,
   ChatStatus,
@@ -87,5 +89,12 @@ export const api = {
     request<{ id: number; result: BacktestResult }>("POST", "/api/signal/backtest", { tickers, alternatives }),
   backtests: () => request<{ runs: BacktestRun[] }>("GET", "/api/signal/backtests"),
   deleteBacktest: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/backtests/${id}`, {}),
+  validate: (tickers: string[], alternatives: Weights[]) =>
+    request<{ run: ValidationRun }>("POST", "/api/signal/validations", { tickers, alternatives }),
+  validations: () => request<{ runs: ValidationRun[] }>("GET", "/api/signal/validations"),
+  confirmValidation: (id: number, setIndex: number) =>
+    request<{ run: ValidationRun }>("POST", `/api/signal/validations/${id}/confirm`, { set_index: setIndex }),
+  deleteValidation: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/validations/${id}`, {}),
+  forward: () => request<{ forward: ForwardSummary }>("GET", "/api/signal/forward"),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

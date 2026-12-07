@@ -32,6 +32,11 @@ class Settings:
     def market_db(self) -> Path:
         return self.data_dir / "market_cache.sqlite3"
 
+    @property
+    def signal_db(self) -> Path:
+        """Validation runs and forward records: user results, kept apart from the cache."""
+        return self.data_dir / "signal.sqlite3"
+
 
 def load_settings() -> Settings:
     demo = os.environ.get("FINIY_DEMO", "") == "1"

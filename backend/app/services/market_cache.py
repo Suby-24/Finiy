@@ -45,7 +45,7 @@ _SCHEMA = (
     "sample_from TEXT, sample_to TEXT)",
     "CREATE TABLE IF NOT EXISTS backtest_results ("
     "run_id INTEGER NOT NULL REFERENCES backtest_runs(id) ON DELETE CASCADE, "
-    "set_index INTEGER NOT NULL, weights TEXT NOT NULL, stats TEXT NOT NULL, "
+    "set_index INTEGER NOT NULL, weights TEXT NOT NULL, stats TEXT NOT NULL, spread TEXT, "
     "PRIMARY KEY (run_id, set_index))",
 )
 
@@ -67,6 +67,10 @@ def initialize_market_db(db_path: Path) -> None:
     with closing(_connect(db_path)) as connection, connection:
         for statement in _SCHEMA:
             connection.execute(statement)
+        # 2026-12-07: in-sample spread interval per weight set; older rows keep NULL.
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_results)")}
+        if "spread" not in columns:
+            connection.execute("ALTER TABLE backtest_results ADD COLUMN spread TEXT")
 
 
 def _require(db_path: Path) -> Path:

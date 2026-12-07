@@ -11,14 +11,21 @@ Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md, sections 5
 - Stats per bucket: samples, tickers, mean, median, share of positive excess.
   ROUND_HALF_UP, 2 decimals. Fewer than 30 samples is flagged.
 Samples of one ticker overlap in time, so they are not independent. Results are reference only.
+- Spread = 70+ mean minus under-50 mean (%p). Its 95% interval resamples whole tickers with
+  replacement (2,000 rounds, seed 0), so overlap within a ticker is kept together
+  (docs/backtest-validation-draft.md, user decision 2026-12-07). Verdict: few_samples if the
+  70+ or under-50 bucket has under 30 samples or under 3 tickers; positive if the interval is
+  above 0, negative if below, unclear if it contains 0; not_computable if over 5% of rounds
+  had an empty bucket.
 """
 
+import random
 from bisect import bisect_right
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, localcontext
-from statistics import median
+from statistics import median, quantiles
 
 from app.schemas.chart import DailyBar
 from app.schemas.signal import (
@@ -26,6 +33,7 @@ from app.schemas.signal import (
     BucketStats,
     SignalVariable,
     SignalWeights,
+    SpreadInterval,
     WeightSetResult,
 )
 from app.services.signal_score import (
@@ -38,6 +46,10 @@ from app.services.signal_score import (
 
 HORIZONS: dict[str, int] = {"4w": 28, "13w": 91}  # calendar days
 FEW_SAMPLES = 30
+MIN_BUCKET_TICKERS = 3
+BOOTSTRAP_ROUNDS = 2000
+BOOTSTRAP_SEED = 0
+MAX_EMPTY_ROUNDS = BOOTSTRAP_ROUNDS * 5 // 100
 
 _SCORE = Decimal("0.1")
 _PCT = Decimal("0.01")
@@ -149,26 +161,89 @@ def bucket_stats(rows: Sequence[tuple[str, Decimal]]) -> BucketStats:
     )
 
 
-def evaluate(samples: Sequence[Sample], weights: SignalWeights) -> WeightSetResult:
+def spread_interval(rows: Sequence[tuple[str, Decimal, str]]) -> SpreadInterval:
+    """`rows` = (ticker, excess %p, bucket). See the module docstring for the rules."""
+    high = [(t, v) for t, v, b in rows if b == "high"]
+    low = [(t, v) for t, v, b in rows if b == "low"]
+    few = any(
+        len(side) < FEW_SAMPLES or len({t for t, _ in side}) < MIN_BUCKET_TICKERS
+        for side in (high, low)
+    )
+    if not high or not low:
+        verdict = "few_samples" if few else "not_computable"
+        return SpreadInterval(spread=None, low=None, high=None, verdict=verdict)
+    # Per ticker: (sum high, count high, sum low, count low), so one round costs O(tickers).
+    sums: dict[str, list] = {}
+    for ticker, value, bucket in rows:
+        entry = sums.setdefault(ticker, [Decimal(0), 0, Decimal(0), 0])
+        if bucket == "high":
+            entry[0] += value
+            entry[1] += 1
+        elif bucket == "low":
+            entry[2] += value
+            entry[3] += 1
+    names = sorted(sums)
+    rng = random.Random(BOOTSTRAP_SEED)
+    draws: list[Decimal] = []
+    empty = 0
+    with localcontext() as context:
+        context.prec = 60
+        spread = sum(v for _, v in high) / len(high) - sum(v for _, v in low) / len(low)
+        for _ in range(BOOTSTRAP_ROUNDS):
+            sh, nh, sl, nl = Decimal(0), 0, Decimal(0), 0
+            for name in rng.choices(names, k=len(names)):
+                a, b, c, d = sums[name]
+                sh, nh, sl, nl = sh + a, nh + b, sl + c, nl + d
+            if nh == 0 or nl == 0:
+                empty += 1
+                continue
+            draws.append(sh / nh - sl / nl)
+        rounded = spread.quantize(_PCT, rounding=ROUND_HALF_UP)
+        if empty > MAX_EMPTY_ROUNDS or len(draws) < 2:
+            verdict = "few_samples" if few else "not_computable"
+            return SpreadInterval(spread=rounded, low=None, high=None, verdict=verdict)
+        cuts = quantiles(sorted(draws), n=40, method="inclusive")
+        lower, upper = cuts[0], cuts[-1]  # 2.5% and 97.5%
+    lower = lower.quantize(_PCT, rounding=ROUND_HALF_UP)
+    upper = upper.quantize(_PCT, rounding=ROUND_HALF_UP)
+    if few:
+        verdict = "few_samples"
+    elif lower > 0:
+        verdict = "positive"
+    elif upper < 0:
+        verdict = "negative"
+    else:
+        verdict = "unclear"
+    return SpreadInterval(spread=rounded, low=lower, high=upper, verdict=verdict)
+
+
+Keep = Callable[[Sample, str], bool]  # (sample, horizon) -> use this sample
+
+
+def evaluate(
+    samples: Sequence[Sample], weights: SignalWeights, keep: Keep | None = None
+) -> WeightSetResult:
     stats: dict[str, dict[str, BucketStats]] = {}
+    spreads: dict[str, SpreadInterval] = {}
     for horizon in HORIZONS:
-        grouped: dict[str, list[tuple[str, Decimal]]] = {"high": [], "mid": [], "low": []}
+        rows: list[tuple[str, Decimal, str]] = []
         for sample in samples:
             value = sample.excess[horizon]
-            if value is not None:
-                grouped[bucket_of(total_score(sample.scores, weights))].append(
-                    (sample.ticker, value)
-                )
-        stats[horizon] = {name: bucket_stats(rows) for name, rows in grouped.items()}
-    return WeightSetResult(weights=weights, stats=stats)
+            if value is None or (keep is not None and not keep(sample, horizon)):
+                continue
+            rows.append((sample.ticker, value, bucket_of(total_score(sample.scores, weights))))
+        stats[horizon] = {
+            name: bucket_stats([(t, v) for t, v, b in rows if b == name])
+            for name in ("high", "mid", "low")
+        }
+        spreads[horizon] = spread_interval(rows)
+    return WeightSetResult(weights=weights, stats=stats, spread=spreads)
 
 
-def run_backtest(
-    bars_by_ticker: Mapping[str, Sequence[DailyBar]],
-    benchmark: Sequence[DailyBar],
-    weight_sets: Sequence[SignalWeights],
-) -> BacktestResult:
-    """`bars_by_ticker` keeps the request order; empty lists are reported as missing."""
+def collect_samples(
+    bars_by_ticker: Mapping[str, Sequence[DailyBar]], benchmark: Sequence[DailyBar]
+) -> tuple[list[Sample], int, list[str]]:
+    """(samples, skipped count, tickers with no stored bars)."""
     samples: list[Sample] = []
     skipped = 0
     missing = []
@@ -179,6 +254,16 @@ def run_backtest(
         found, dropped = ticker_samples(bars, benchmark)
         samples.extend(found)
         skipped += dropped
+    return samples, skipped, missing
+
+
+def run_backtest(
+    bars_by_ticker: Mapping[str, Sequence[DailyBar]],
+    benchmark: Sequence[DailyBar],
+    weight_sets: Sequence[SignalWeights],
+) -> BacktestResult:
+    """`bars_by_ticker` keeps the request order; empty lists are reported as missing."""
+    samples, skipped, missing = collect_samples(bars_by_ticker, benchmark)
     dates = [s.as_of for s in samples]
     return BacktestResult(
         tickers=list(bars_by_ticker),

@@ -87,6 +87,8 @@ class BucketStats(BaseModel):
 class WeightSetResult(BaseModel):
     weights: SignalWeights
     stats: dict[Horizon, dict[Bucket, BucketStats]]
+    # In-sample interval; runs saved before 2026-12-07 have none.
+    spread: dict[Horizon, "SpreadInterval"] | None = None
 
 
 class BacktestResult(BaseModel):
@@ -97,3 +99,70 @@ class BacktestResult(BaseModel):
     sample_from: date | None
     sample_to: date | None
     results: list[WeightSetResult]
+
+
+# Validation (docs/backtest-validation-draft.md)
+IntervalVerdict = Literal["positive", "negative", "unclear", "few_samples", "not_computable"]
+SplitMethod = Literal["tickers", "time"]
+
+
+class SpreadInterval(BaseModel):
+    """(70+ mean - under-50 mean) excess return, %p, with a ticker-bootstrap 95% interval."""
+
+    spread: Decimal | None
+    low: Decimal | None
+    high: Decimal | None
+    verdict: IntervalVerdict
+
+
+class SplitSide(BaseModel):
+    """One side (choose or confirm) of one split for one weight set."""
+
+    stats: dict[Horizon, dict[Bucket, BucketStats]]
+    spread: dict[Horizon, SpreadInterval]
+
+
+class SplitInfo(BaseModel):
+    method: SplitMethod
+    available: bool
+    reason: str | None = None  # "too_few_tickers", "no_samples"
+    choose_tickers: list[str] = []  # tickers split only
+    confirm_tickers: list[str] = []
+    boundary: date | None = None  # time split only: confirm samples start on this date
+
+
+class ValidationSetResult(BaseModel):
+    weights: SignalWeights
+    choose: dict[SplitMethod, SplitSide | None]
+    # Stored for every set; the API returns it only for the confirmed set.
+    confirm: dict[SplitMethod, SplitSide | None] | None
+
+
+class ValidationRun(BaseModel):
+    tickers: list[str]
+    missing: list[str]
+    scored_samples: int
+    skipped_samples: int
+    sample_from: date | None
+    sample_to: date | None
+    splits: dict[SplitMethod, SplitInfo]
+    results: list[ValidationSetResult]
+
+
+class ForwardHorizon(BaseModel):
+    evaluated: int
+    pending: int  # recorded but the horizon has not passed in the stored bars yet
+    stats: dict[Bucket, BucketStats]
+    spread: SpreadInterval
+
+
+class ForwardSummary(BaseModel):
+    records: int
+    scored: int  # records with a buy score
+    first_as_of: date | None
+    last_as_of: date | None
+    weights_used: list[SignalWeights]  # distinct default weights in force when recorded
+    horizons: dict[Horizon, ForwardHorizon]
+
+
+WeightSetResult.model_rebuild()

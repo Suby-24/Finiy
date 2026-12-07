@@ -32,9 +32,16 @@ def save_backtest(db_path: Path, result: BacktestResult, run_at: datetime) -> in
         )
         run_id = cursor.lastrowid
         connection.executemany(
-            "INSERT INTO backtest_results (run_id, set_index, weights, stats) VALUES (?, ?, ?, ?)",
+            "INSERT INTO backtest_results (run_id, set_index, weights, stats, spread) "
+            "VALUES (?, ?, ?, ?, ?)",
             [
-                (run_id, index, json.dumps(item["weights"]), json.dumps(item["stats"]))
+                (
+                    run_id,
+                    index,
+                    json.dumps(item["weights"]),
+                    json.dumps(item["stats"]),
+                    json.dumps(item["spread"]) if item.get("spread") else None,
+                )
                 for index, item in enumerate(data["results"])
             ],
         )
@@ -57,7 +64,14 @@ def list_backtests(db_path: Path) -> list[dict]:
     results: dict[int, list[dict]] = {}
     for row in rows:
         results.setdefault(row["run_id"], []).append(
-            {"weights": json.loads(row["weights"]), "stats": json.loads(row["stats"])}
+            {
+                "weights": json.loads(row["weights"]),
+                "stats": json.loads(row["stats"]),
+                # Column added 2026-12-07; a cache not yet migrated has no such column.
+                "spread": json.loads(row["spread"])
+                if "spread" in row.keys() and row["spread"]
+                else None,
+            }
         )
     return [
         {
