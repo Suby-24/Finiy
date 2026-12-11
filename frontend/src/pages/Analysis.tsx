@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiFailure, api } from "../api/client";
-import type { ChartPeriod, ChartResponse, Job, SignalResponse, SignalVariable, Status, SwingLevel, VolumeBucket, VariableScore } from "../api/types";
+import type { ChartPeriod, ChartResponse, Job, SellPriceKey, SellPrices, SignalResponse, SignalVariable, Status, SwingLevel, VolumeBucket, VariableScore } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
 import { formatDateTime, formatPct, formatSignedPct, formatUsd, n } from "../lib/format";
@@ -263,7 +263,47 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
         </tbody>
       </table>
       {s.benchmark_as_of && <p className="muted small">SPY 기준일 {s.benchmark_as_of}</p>}
+      {data.sell_prices && <SellPriceTable prices={data.sell_prices} />}
     </Card>
+  );
+}
+
+const SELL_PRICE_LABEL: Record<SellPriceKey, [string, string]> = {
+  review: ["매도 검토 가격", "매도 점수가 70에 닿는 가격 (52주 범위·200일 평균은 오늘 값 고정)"],
+  resistance: ["가까운 저항선", "현재가 위 가장 가까운 스윙 고점 묶음"],
+  year_high: ["52주 고가", "최근 252거래일 최고가"],
+  support: ["지지선 이탈 점검", "현재가 아래 가장 가까운 지지선. 이 아래로 내려가면 다시 점검"],
+};
+
+function SellPriceTable({ prices }: { prices: SellPrices }) {
+  return (
+    <>
+      <h3 className="small">매도 가격 기준</h3>
+      {prices.reason ? (
+        <p className="muted small">계산 불가: {REASON_LABEL[prices.reason] ?? prices.reason}</p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr><th>항목</th><th className="num">가격</th><th className="num">현재가 대비</th><th className="num">평단가 대비</th><th>기준</th></tr>
+          </thead>
+          <tbody>
+            {prices.levels.map((lv) => (
+              <tr key={lv.key}>
+                <td>
+                  {SELL_PRICE_LABEL[lv.key][0]}
+                  {lv.reached && <> <Badge tone="warn">도달</Badge></>}
+                </td>
+                <td className="num">{lv.price === null ? <span className="muted">없음</span> : formatUsd(n(lv.price))}</td>
+                <td className="num">{lv.distance_pct === null ? "—" : formatSignedPct(n(lv.distance_pct))}</td>
+                <td className="num">{lv.vs_cost_pct === null ? "—" : formatSignedPct(n(lv.vs_cost_pct))}</td>
+                <td className="small muted">{SELL_PRICE_LABEL[lv.key][1]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted small">현재가 {formatUsd(n(prices.close))} · 기준일 {prices.as_of}. 사용자 규칙의 계산값이며 매도 지시가 아닙니다. 수수료·세금 미반영.</p>
+    </>
   );
 }
 

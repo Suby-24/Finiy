@@ -284,9 +284,29 @@ export interface SignalScore {
   warnings: string[];
 }
 
+export type SellPriceKey = "review" | "resistance" | "year_high" | "support";
+
+export interface SellPriceLevel {
+  key: SellPriceKey;
+  price: string | null;
+  distance_pct: string | null;
+  vs_cost_pct: string | null;
+  reached: boolean | null;
+}
+
+export interface SellPrices {
+  ticker: string;
+  as_of: string;
+  close: string;
+  average_cost: string | null;
+  levels: SellPriceLevel[];
+  reason: string | null;
+}
+
 export interface SignalResponse {
   signal: SignalScore;
   held: boolean;
+  sell_prices: SellPrices | null;
   weight_limit: { status: "exceeded" | "within" | "not_set" | "unknown"; weight_pct: string | null; limit_pct: string | null } | null;
   benchmark: { ticker: string; fetch: { from_date: string; to_date: string; fetched_at: string } | null };
 }

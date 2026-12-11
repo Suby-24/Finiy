@@ -20,10 +20,12 @@ from app.providers.massive import ProviderNotConfigured
 from app.schemas.signal import MAX_BACKTEST_TICKERS, MAX_WEIGHT_SETS, SignalWeights
 from app.services.backtest_store import delete_backtest, list_backtests, save_backtest
 from app.services.backtest_validation import run_validation
+from app.services.balance_store import load_balance
 from app.services.daily_bars import eastern_date, last_bar_fetch, load_bars, refresh_bars
 from app.services.forward_record import forward_summary
 from app.services.market_cache import add_refresh_log, initialize_market_db
-from app.services.overview import held_tickers, report_payload
+from app.services.overview import report_payload
+from app.services.sell_price import sell_prices
 from app.services.signal_backtest import run_backtest
 from app.services.signal_score import DEFAULT_WEIGHTS, score_signal
 from app.services.signal_store import (
@@ -218,12 +220,18 @@ def signal(ticker: str, cfg: Settings = Depends(settings)) -> dict:
         raise ApiError(404, "no_bars", f"No daily bars stored for {ticker}; fetch them first")
     benchmark = bars if ticker == BENCHMARK else load_bars(cfg.market_db, BENCHMARK)
     result = score_signal(bars, benchmark, eastern_date(datetime.now(UTC)))
-    held = ticker in held_tickers(cfg.balance_db)
-    if not held:  # sell scores are shown for holdings only
+    balance = load_balance(cfg.balance_db)
+    holding = next((h for h in balance.holdings if h.ticker == ticker), None) if balance else None
+    held = holding is not None
+    prices = None
+    if held:
+        prices = sell_prices(bars, holding.average_cost).model_dump(mode="json")
+    else:  # sell scores and sell prices are shown for holdings only
         result = result.model_copy(update={"sell_score": None, "sell_verdict": None})
     return {
         "signal": result.model_dump(mode="json"),
         "held": held,
+        "sell_prices": prices,
         "weight_limit": _weight_limit(cfg, ticker) if held else None,
         "benchmark": {"ticker": BENCHMARK, "fetch": last_bar_fetch(cfg.market_db, BENCHMARK)},
     }

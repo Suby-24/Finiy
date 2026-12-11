@@ -46,6 +46,28 @@ class SignalScore(BaseModel):
     warnings: list[str]
 
 
+SellPriceKey = Literal["review", "resistance", "year_high", "support"]
+
+
+class SellPriceLevel(BaseModel):
+    """One sell-side price reference (docs/sell-price-draft.md). `price` None means none found."""
+
+    key: SellPriceKey
+    price: Decimal | None
+    distance_pct: Decimal | None  # (price / close - 1) * 100
+    vs_cost_pct: Decimal | None  # (price / average cost - 1) * 100; None without a cost
+    reached: bool | None = None  # review only: the sell score is already 70+ today
+
+
+class SellPrices(BaseModel):
+    ticker: str
+    as_of: date
+    close: Decimal
+    average_cost: Decimal | None
+    levels: list[SellPriceLevel]  # empty when `reason` is set
+    reason: str | None = None  # short_history | flat_range
+
+
 MAX_BACKTEST_TICKERS = 30
 MAX_WEIGHT_SETS = 4
 Horizon = Literal["4w", "13w"]

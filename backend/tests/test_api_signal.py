@@ -49,6 +49,12 @@ def test_held_ticker_has_sell_score_and_weight_limit(api) -> None:
     # No cached prices -> valuation incomplete -> F1 unknown
     assert body["weight_limit"]["status"] == "unknown"
     assert body["benchmark"]["ticker"] == "SPY" and body["benchmark"]["fetch"]["fetched_at"]
+    prices = body["sell_prices"]
+    assert prices["ticker"] == "AAPL" and prices["reason"] is None
+    keys = [lv["key"] for lv in prices["levels"]]
+    assert keys == ["review", "resistance", "year_high", "support"]
+    review = prices["levels"][0]
+    assert review["reached"] is False and review["vs_cost_pct"] is not None
 
 
 def test_unheld_ticker_hides_sell_and_missing_spy_blocks_total(api) -> None:
@@ -57,6 +63,7 @@ def test_unheld_ticker_hides_sell_and_missing_spy_blocks_total(api) -> None:
     signal = body["signal"]
     assert body["held"] is False and body["weight_limit"] is None
     assert signal["sell_score"] is None and signal["sell_verdict"] is None
+    assert body["sell_prices"] is None
     b1 = next(v for v in signal["variables"] if v["key"] == "B1")
     assert b1["reason"] == "no_benchmark" and signal["buy_score"] is None
     assert body["benchmark"]["fetch"] is None
