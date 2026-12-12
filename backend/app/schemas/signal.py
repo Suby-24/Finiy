@@ -57,6 +57,7 @@ class SellPriceLevel(BaseModel):
     distance_pct: Decimal | None  # (price / close - 1) * 100
     vs_cost_pct: Decimal | None  # (price / average cost - 1) * 100; None without a cost
     reached: bool | None = None  # review only: the sell score is already 70+ today
+    basis: str | None = None  # support only: "year_low" when no swing support is below
 
 
 class SellPrices(BaseModel):
@@ -65,6 +66,9 @@ class SellPrices(BaseModel):
     close: Decimal
     average_cost: Decimal | None
     levels: list[SellPriceLevel]  # empty when `reason` is set
+    # The main sell reference: "resistance" when the review price is more than 50% above
+    # the close and a resistance exists (user decision 2026-12-13), else "review".
+    primary: SellPriceKey | None = None
     reason: str | None = None  # short_history | flat_range
 
 

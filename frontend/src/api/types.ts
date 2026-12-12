@@ -292,6 +292,7 @@ export interface SellPriceLevel {
   distance_pct: string | null;
   vs_cost_pct: string | null;
   reached: boolean | null;
+  basis: string | null;
 }
 
 export interface SellPrices {
@@ -300,6 +301,7 @@ export interface SellPrices {
   close: string;
   average_cost: string | null;
   levels: SellPriceLevel[];
+  primary: SellPriceKey | null;
   reason: string | null;
 }
 
@@ -404,4 +406,40 @@ export interface BacktestResult {
 export interface BacktestRun extends BacktestResult {
   id: number;
   run_at: string;
+}
+
+export interface RebalanceAction {
+  ticker: string;
+  action: "sell" | "buy" | "none";
+  quantity: number;
+  price: Dec;
+  amount: Dec;
+  weight_before: Dec;
+  weight_after: Dec;
+  target_pct: Dec | null;
+  limit_pct: Dec | null;
+  reason: "limit" | "target" | "within_band" | "no_target" | "cash_short" | "under_one_share";
+}
+
+export interface RebalancePlan {
+  status: "ok" | "incomplete" | "no_balance";
+  as_of: string | null;
+  total_value: Dec | null;
+  cash_before: Dec | null;
+  cash_after: Dec | null;
+  target_cash: Dec | null;
+  sell_total: Dec;
+  buy_total: Dec;
+  buy_scale_pct: Dec | null;
+  band_pct: Dec;
+  actions: RebalanceAction[];
+  warnings: string[];
+}
+
+export interface RecommendedLimit {
+  ticker: string;
+  sigma_pct: Dec | null;
+  recommended_pct: number | null;
+  bars: number;
+  reason: string | null;
 }

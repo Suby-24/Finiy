@@ -64,6 +64,9 @@ class Sample:
     excess: dict[str, Decimal | None]  # horizon -> excess return %p, None if not available
 
 
+Eligible = Callable[[Sequence[DailyBar], int], bool]  # (bars, index of the sample bar)
+
+
 def weekly_indices(bars: Sequence[DailyBar]) -> list[int]:
     """Index of the last bar of each ISO week, oldest first."""
     out: list[int] = []
@@ -86,17 +89,26 @@ def _return(start: DailyBar, end: DailyBar) -> Decimal:
 
 
 def ticker_samples(
-    bars: Sequence[DailyBar], benchmark: Sequence[DailyBar]
+    bars: Sequence[DailyBar],
+    benchmark: Sequence[DailyBar],
+    eligible: Eligible | None = None,
 ) -> tuple[list[Sample], int]:
-    """Weekly samples with all five variable scores, and the count skipped."""
+    """Weekly samples with all five variable scores, and the count skipped.
+
+    `eligible(bars, i)` may drop a week before scoring (not counted as skipped).
+    """
     bar_dates = [b.bar_date for b in bars]
     spy_dates = [b.bar_date for b in benchmark]
     samples, skipped = [], 0
     for i in weekly_indices(bars):
         if i < YEAR_BARS - 1:
             continue
+        if eligible is not None and not eligible(bars, i):
+            continue
         window = bars[: i + 1]
-        result = score_signal(window, benchmark, window[-1].bar_date)
+        # SPY bars up to the sample day only: same score, no scan over later bars.
+        spy_window = benchmark[: bisect_right(spy_dates, window[-1].bar_date)]
+        result = score_signal(window, spy_window, window[-1].bar_date)
         if any(v.score is None for v in result.variables):
             skipped += 1
             continue
@@ -241,7 +253,9 @@ def evaluate(
 
 
 def collect_samples(
-    bars_by_ticker: Mapping[str, Sequence[DailyBar]], benchmark: Sequence[DailyBar]
+    bars_by_ticker: Mapping[str, Sequence[DailyBar]],
+    benchmark: Sequence[DailyBar],
+    eligible: Eligible | None = None,
 ) -> tuple[list[Sample], int, list[str]]:
     """(samples, skipped count, tickers with no stored bars)."""
     samples: list[Sample] = []
@@ -251,7 +265,7 @@ def collect_samples(
         if not bars:
             missing.append(ticker)
             continue
-        found, dropped = ticker_samples(bars, benchmark)
+        found, dropped = ticker_samples(bars, benchmark, eligible)
         samples.extend(found)
         skipped += dropped
     return samples, skipped, missing

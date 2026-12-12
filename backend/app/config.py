@@ -33,6 +33,11 @@ class Settings:
         return self.data_dir / "market_cache.sqlite3"
 
     @property
+    def history_db(self) -> Path:
+        """Long Stooq daily history for command-line backtests only, apart from the cache."""
+        return self.data_dir / "history.sqlite3"
+
+    @property
     def signal_db(self) -> Path:
         """Validation runs and forward records: user results, kept apart from the cache."""
         return self.data_dir / "signal.sqlite3"

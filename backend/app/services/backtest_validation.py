@@ -24,7 +24,14 @@ from app.schemas.signal import (
     ValidationRun,
     ValidationSetResult,
 )
-from app.services.signal_backtest import HORIZONS, Keep, Sample, collect_samples, evaluate
+from app.services.signal_backtest import (
+    HORIZONS,
+    Eligible,
+    Keep,
+    Sample,
+    collect_samples,
+    evaluate,
+)
 
 SPLIT_SEED = 0
 CHOOSE_TENTHS = 7  # 70% choose, 30% confirm
@@ -77,8 +84,9 @@ def run_validation(
     bars_by_ticker: Mapping[str, Sequence[DailyBar]],
     benchmark: Sequence[DailyBar],
     weight_sets: Sequence[SignalWeights],
+    eligible: Eligible | None = None,
 ) -> ValidationRun:
-    samples, skipped, missing = collect_samples(bars_by_ticker, benchmark)
+    samples, skipped, missing = collect_samples(bars_by_ticker, benchmark, eligible)
     present = [t for t in bars_by_ticker if t not in missing]
 
     split = split_tickers(present)

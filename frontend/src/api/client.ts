@@ -11,7 +11,10 @@ import type {
   ChatStatus,
   ImportPreview,
   Job,
+  Dec,
   Limits,
+  RebalancePlan,
+  RecommendedLimit,
   LogEntry,
   NewsResponse,
   PriceQuote,
@@ -70,6 +73,16 @@ export const api = {
       { default_pct, per_ticker },
     ),
   commitLimits: (preview_id: string) => request<{ limits: Limits }>("POST", "/api/limits/commit", { preview_id, confirm: true }),
+  recommendedLimits: () => request<{ recommended: RecommendedLimit[] }>("GET", "/api/limits/recommended"),
+  rebalance: () => request<{ plan: RebalancePlan; missing_prices: string[] }>("GET", "/api/rebalance"),
+  targets: () => request<{ targets: Record<string, Dec> }>("GET", "/api/targets"),
+  previewTargets: (per_ticker: Record<string, string>) =>
+    request<{ preview_id: string | null; targets: Record<string, Dec>; changes: { scope: string; old: string | null; new: string | null }[] }>(
+      "POST",
+      "/api/targets/preview",
+      { per_ticker },
+    ),
+  commitTargets: (preview_id: string) => request<{ targets: Record<string, Dec> }>("POST", "/api/targets/commit", { preview_id, confirm: true }),
   prices: () => request<{ prices: PriceRow[] }>("GET", "/api/prices"),
   manualPrice: (ticker: string, price: string, price_date: string) =>
     request<{ quote: PriceQuote }>("POST", "/api/prices/manual", { ticker, price, price_date }),

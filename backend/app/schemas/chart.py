@@ -22,7 +22,7 @@ class DailyBar(BaseModel):
     close: Decimal = Field(gt=0)
     volume: Decimal = Field(ge=0)
     vwap: Decimal | None = Field(None, gt=0)
-    source: Literal["massive"] = "massive"
+    source: Literal["massive", "stooq"] = "massive"
 
     @model_validator(mode="after")
     def _consistent_range(self) -> "DailyBar":

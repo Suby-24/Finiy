@@ -290,13 +290,17 @@ function SellPriceTable({ prices }: { prices: SellPrices }) {
             {prices.levels.map((lv) => (
               <tr key={lv.key}>
                 <td>
-                  {SELL_PRICE_LABEL[lv.key][0]}
+                  {lv.key === "support" && lv.basis === "year_low" ? "지지선 이탈 점검 (52주 저가)" : SELL_PRICE_LABEL[lv.key][0]}
+                  {prices.primary === lv.key && <> <Badge tone="info">주 기준</Badge></>}
                   {lv.reached && <> <Badge tone="warn">도달</Badge></>}
                 </td>
                 <td className="num">{lv.price === null ? <span className="muted">없음</span> : formatUsd(n(lv.price))}</td>
                 <td className="num">{lv.distance_pct === null ? "—" : formatSignedPct(n(lv.distance_pct))}</td>
                 <td className="num">{lv.vs_cost_pct === null ? "—" : formatSignedPct(n(lv.vs_cost_pct))}</td>
-                <td className="small muted">{SELL_PRICE_LABEL[lv.key][1]}</td>
+                <td className="small muted">
+                  {lv.key === "support" && lv.basis === "year_low" ? "아래 지지선이 없어 52주 저가를 점검 가격으로 표시" : SELL_PRICE_LABEL[lv.key][1]}
+                  {lv.key === "review" && prices.primary === "resistance" && " · 현재가보다 50% 넘게 멀어 저항선을 주 기준으로 봅니다"}
+                </td>
               </tr>
             ))}
           </tbody>

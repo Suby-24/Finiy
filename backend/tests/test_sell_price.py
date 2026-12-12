@@ -77,3 +77,26 @@ def test_reasons(closes, spread, reason) -> None:
 def test_no_bars_raises() -> None:
     with pytest.raises(ValueError):
         sell_prices([], None)
+
+
+def test_far_review_price_makes_resistance_primary() -> None:
+    closes = [300 - i for i in range(200)] + [60 + abs(i % 20 - 10) * 2 for i in range(100)]
+    result = sell_prices(make_bars("AAA", [*closes, 62]), None)
+    by_key = {lv.key: lv for lv in result.levels}
+    assert by_key["review"].distance_pct > 50 and by_key["resistance"].price is not None
+    assert result.primary == "resistance"
+    assert by_key["support"].basis is None
+
+
+def test_near_review_price_stays_primary() -> None:
+    assert sell_prices(make_bars("AAA", wave(306)), None).primary == "review"
+
+
+def test_no_support_falls_back_to_year_low() -> None:
+    closes = [round(300 - 0.8 * i + 6 * abs(i % 20 - 10) / 10, 2) for i in range(300)]
+    bars = make_bars("AAA", closes)
+    result = sell_prices(bars, None)
+    support = next(lv for lv in result.levels if lv.key == "support")
+    assert support.basis == "year_low"
+    assert support.price == min(b.low for b in bars[-252:]).quantize(D("0.01"))
+    assert result.primary == "review"  # far, but no resistance to fall back to

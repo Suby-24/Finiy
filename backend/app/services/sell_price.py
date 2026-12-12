@@ -6,6 +6,9 @@ docs/sell-price-draft.md (AI-recommended design, user instruction 2026-12-11):
 - resistance: nearest swing level at or above the close in the last 252 bars.
 - year_high: highest daily high in the last 252 bars.
 - support: nearest swing support below the close (the C1 support).
+- User review 2026-12-13: when the review price is more than 50% above the close, the nearest
+  resistance becomes the primary reference (if one exists); with no swing support below,
+  the 52-week low is the support to re-check (basis "year_low").
 Prices 2 decimals, percents 2 decimals, ROUND_HALF_UP. Results of user rules, not advice.
 """
 
@@ -21,6 +24,7 @@ _CENT = Decimal("0.01")
 _SCORE = Decimal("0.1")
 _HUNDRED = Decimal(100)
 _A3_TOP = Decimal("1.2")  # A3 scores 0 at +20% over SMA200
+FAR_REVIEW_PCT = Decimal(50)  # review price this far above the close -> resistance is primary
 
 
 def _q(value: Decimal, step: Decimal = _CENT) -> Decimal:
@@ -63,6 +67,7 @@ def _level(
     close: Decimal,
     cost: Decimal | None,
     reached: bool | None = None,
+    basis: str | None = None,
 ) -> SellPriceLevel:
     if price is None:
         return SellPriceLevel(
@@ -75,6 +80,7 @@ def _level(
         distance_pct=_pct(price, close),
         vs_cost_pct=_pct(price, cost),
         reached=reached,
+        basis=basis,
     )
 
 
@@ -101,13 +107,19 @@ def sell_prices(bars: Sequence[DailyBar], average_cost: Decimal | None) -> SellP
     review = review_price(high, low, average)
     reached = sell_score_at(close, high, low, average) >= SELL_REVIEW_AT
     resistance = levels.resistances[0].price if levels.resistances else None
-    support = levels.supports[0].price if levels.supports else None
+    if levels.supports:
+        support, basis = levels.supports[0].price, None
+    else:
+        support, basis = low, "year_low"
+    review_level = _level("review", review, close, average_cost, reached)
+    far = review_level.distance_pct is not None and review_level.distance_pct > FAR_REVIEW_PCT
     return SellPrices(
         **base,
         levels=[
-            _level("review", review, close, average_cost, reached),
+            review_level,
             _level("resistance", resistance, close, average_cost),
             _level("year_high", high, close, average_cost),
-            _level("support", support, close, average_cost),
+            _level("support", support, close, average_cost, basis=basis),
         ],
+        primary="resistance" if far and resistance is not None else "review",
     )

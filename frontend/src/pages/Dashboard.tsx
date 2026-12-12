@@ -5,6 +5,7 @@ import type { Limits, Report } from "../api/types";
 import { useApi } from "../api/useApi";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader, Stat } from "../components/ui";
 import { formatDateTime, formatPct, formatSignedPct, formatSignedUsd, formatUsd, n, pnlTone } from "../lib/format";
+import { RebalanceSection } from "./Rebalance";
 
 // Neutral categorical palette: avoids pure red/blue so it never reads as gain/loss.
 const COLORS = ["#4f46e5", "#14a39a", "#e0a020", "#a855f7", "#64748b", "#0ea5e9", "#84cc16", "#f472b6", "#94a3b8", "#22d3ee"];
@@ -213,6 +214,7 @@ function Complete({ report, limits, header, reload }: { report: Report; limits: 
       </Card>
 
       <LimitsCard limits={limits} tickers={v.positions.map((p) => p.ticker)} onSaved={reload} />
+      <RebalanceSection tickers={v.positions.map((p) => p.ticker)} version={`${report.balance_updated_at}:${JSON.stringify(limits)}`} />
     </>
   );
 }
@@ -225,6 +227,8 @@ function LimitsCard({ limits, tickers, onSaved }: { limits: Limits; tickers: str
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<ApiFailure>();
   const [busy, setBusy] = useState(false);
+  const recommended = useApi(api.recommendedLimits);
+  const rec = Object.fromEntries((recommended.data?.recommended ?? []).map((r) => [r.ticker, r]));
 
   const allTickers = [...new Set([...tickers, ...Object.keys(limits.per_ticker)])];
   const change = (fn: () => void) => {
@@ -282,10 +286,17 @@ function LimitsCard({ limits, tickers, onSaved }: { limits: Limits; tickers: str
             {allTickers.map((t) => (
               <label key={t}>
                 {t} 상한 (%)
+                {rec[t] && (
+                  <span className="muted small">
+                    {" "}
+                    {rec[t].recommended_pct !== null ? `추천 ${rec[t].recommended_pct}% (변동성 ${n(rec[t].sigma_pct!).toFixed(1)}%)` : "추천 불가: 일봉 부족"}
+                  </span>
+                )}
                 <input type="text" value={perTicker[t] ?? ""} placeholder="기본값 사용" onChange={(e) => change(() => setPerTicker({ ...perTicker, [t]: e.target.value }))} />
               </label>
             ))}
           </div>
+          <p className="muted small">추천 상한 = 3%p ÷ 연 변동성(최근 252거래일, 2~40%). 참고값이며 저장하려면 직접 입력하세요. 일봉은 종목 분석 화면에서 받습니다.</p>
           {error && <ErrorBox error={error} />}
           {preview && (
             preview.changes.length === 0 ? (
