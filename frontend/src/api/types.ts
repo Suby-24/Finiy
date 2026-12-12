@@ -443,3 +443,12 @@ export interface RecommendedLimit {
   bars: number;
   reason: string | null;
 }
+
+/** A backtest report saved by app.history_cli (read-only). */
+export interface HistoryReport {
+  name: string;
+  created_at: string;
+  seed: number;
+  count: number;
+  result: BacktestResult;
+}

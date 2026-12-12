@@ -11,6 +11,7 @@ Stooq data is for personal use only: nothing here is uploaded or committed.
 """
 
 import random
+import re
 import sqlite3
 import zipfile
 from collections.abc import Iterable, Sequence
@@ -21,6 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from app.schemas.chart import DailyBar
+from app.schemas.signal import BacktestResult
 
 HEADER = "<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>"
 US_PREFIX = "data/daily/us/"
@@ -313,3 +315,41 @@ def universe_counts(db_path: Path) -> dict[str, tuple[int, int]]:
             "SELECT kind, COUNT(*), SUM(liquid) FROM history_universe GROUP BY kind"
         ).fetchall()
     return {kind: (files, liquid or 0) for kind, files, liquid in rows}
+
+
+# --- saved backtest reports (read-only view on the results page) ---
+
+REPORT_FOLDER = "history_reports"  # under Settings.data_dir; written by app.history_cli
+_REPORT_NAME = re.compile(r"^backtest-(\d{8}T\d{6}Z)-seed(\d+)-n(\d+)\.json$")
+
+
+def list_reports(folder: Path) -> tuple[list[dict], int]:
+    """Saved `backtest` reports, newest first, and the count of unreadable ones skipped.
+
+    Only names matching the CLI pattern directly in `folder` are read; paths are not returned.
+    """
+    reports: list[dict] = []
+    skipped = 0
+    if not folder.is_dir():
+        return reports, skipped
+    for path in folder.iterdir():
+        match = _REPORT_NAME.match(path.name)
+        if match is None or not path.is_file():
+            continue
+        try:
+            result = BacktestResult.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+        created = datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        reports.append(
+            {
+                "name": path.name,
+                "created_at": created,
+                "seed": int(match.group(2)),
+                "count": int(match.group(3)),
+                "result": result,
+            }
+        )
+    reports.sort(key=lambda r: (r["created_at"], r["name"]), reverse=True)
+    return reports, skipped

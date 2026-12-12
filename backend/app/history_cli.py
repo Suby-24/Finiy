@@ -31,6 +31,7 @@ from app.services.signal_store import (
 from app.services.stooq_history import (
     BENCHMARK,
     DEFAULT_START,
+    REPORT_FOLDER,
     StooqFormatError,
     ensure_bars,
     load_history,
@@ -201,7 +202,7 @@ def cmd_confirm(args) -> int:
 
 def _save_report(kind: str, args, data: dict) -> None:
     cfg = load_settings()
-    folder = cfg.data_dir / "history_reports"
+    folder = cfg.data_dir / REPORT_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = folder / f"{kind}-{stamp}-seed{args.seed}-n{args.count}.json"

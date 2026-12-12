@@ -8,7 +8,7 @@ export const PAGES: { id: PageId; label: string; icon: string }[] = [
   { id: "balance", label: "잔고 · CSV 가져오기", icon: "⇪" },
   { id: "market", label: "가격 · 뉴스", icon: "◷" },
   { id: "analysis", label: "종목 분석", icon: "⌁" },
-  { id: "backtest", label: "점수 백테스트", icon: "≋" },
+  { id: "backtest", label: "검증 결과", icon: "≋" },
   { id: "chat", label: "채팅", icon: "✦" },
 ];
 

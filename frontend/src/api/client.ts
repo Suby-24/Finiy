@@ -22,6 +22,7 @@ import type {
   Report,
   Status,
   StoredBalance,
+  HistoryReport,
 } from "./types";
 
 /** Error body from the backend: {"error": {code, message, issues?}}. */
@@ -108,6 +109,8 @@ export const api = {
   confirmValidation: (id: number, setIndex: number) =>
     request<{ run: ValidationRun }>("POST", `/api/signal/validations/${id}/confirm`, { set_index: setIndex }),
   deleteValidation: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/validations/${id}`, {}),
+  historyReports: () => request<{ reports: HistoryReport[]; skipped: number }>("GET", "/api/history/reports"),
+  historyValidations: () => request<{ runs: ValidationRun[] }>("GET", "/api/history/validations"),
   forward: () => request<{ forward: ForwardSummary }>("GET", "/api/signal/forward"),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

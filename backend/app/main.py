@@ -5,7 +5,18 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
 from app.agent.orchestrator import new_history
-from app.api import balance, chart, chat, limits, market, rebalance, refresh, signal, status
+from app.api import (
+    balance,
+    chart,
+    chat,
+    history,
+    limits,
+    market,
+    rebalance,
+    refresh,
+    signal,
+    status,
+)
 from app.api.errors import ApiError, api_error_handler, error_response, validation_issues
 from app.api.jobs import JobManager
 from app.api.previews import PreviewStore
@@ -65,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(market.router)
     app.include_router(limits.router)
     app.include_router(rebalance.router)
+    app.include_router(history.router)
     app.include_router(refresh.router)
     app.include_router(chat.router)
     app.include_router(chart.router)
