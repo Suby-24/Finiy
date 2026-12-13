@@ -329,11 +329,15 @@ export interface BucketStats {
 export type IntervalVerdict = "positive" | "negative" | "unclear" | "few_samples" | "not_computable";
 export type SplitMethod = "tickers" | "time";
 
+// ticker: saved before 2026-12-13 (ticker bootstrap only); missing in older saved runs.
+export type IntervalMethod = "ticker" | "ticker_only" | "ticker_and_time";
+
 export interface SpreadInterval {
   spread: string | null;
   low: string | null;
   high: string | null;
   verdict: IntervalVerdict;
+  method?: IntervalMethod;
 }
 
 export interface WeightSetResult {

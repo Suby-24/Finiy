@@ -11,17 +11,20 @@ Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md, sections 5
 - Stats per bucket: samples, tickers, mean, median, share of positive excess.
   ROUND_HALF_UP, 2 decimals. Fewer than 30 samples is flagged.
 Samples of one ticker overlap in time, so they are not independent. Results are reference only.
-- Spread = 70+ mean minus under-50 mean (%p). Its 95% interval resamples whole tickers with
-  replacement (2,000 rounds, seed 0), so overlap within a ticker is kept together
-  (docs/backtest-validation-draft.md, user decision 2026-12-07). Verdict: few_samples if the
-  70+ or under-50 bucket has under 30 samples or under 3 tickers; positive if the interval is
-  above 0, negative if below, unclear if it contains 0; not_computable if over 5% of rounds
-  had an empty bucket.
+- Spread = 70+ mean minus under-50 mean (%p). Its 95% interval (docs/backtest-validation-draft.md;
+  user decisions 2026-12-07 and 2026-12-13): two bootstraps of 2,000 rounds each, one
+  resampling whole tickers (seed 0, keeps a ticker's overlapping samples together) and one
+  resampling calendar half-years of the sample date (seed 1, keeps weeks in which many tickers
+  move together). The wider of the two intervals is used (method ticker_and_time). With fewer
+  than 8 half-years only the ticker interval is used (method ticker_only).
+  Verdict: few_samples if the 70+ or under-50 bucket has under 30 samples or under 3 tickers;
+  positive if the interval is above 0, negative if below, unclear if it contains 0;
+  not_computable if over 5% of rounds of a bootstrap had an empty bucket.
 """
 
 import random
 from bisect import bisect_right
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -49,6 +52,8 @@ FEW_SAMPLES = 30
 MIN_BUCKET_TICKERS = 3
 BOOTSTRAP_ROUNDS = 2000
 BOOTSTRAP_SEED = 0
+TIME_BOOTSTRAP_SEED = 1
+MIN_TIME_BLOCKS = 8
 MAX_EMPTY_ROUNDS = BOOTSTRAP_ROUNDS * 5 // 100
 
 _SCORE = Decimal("0.1")
@@ -173,34 +178,35 @@ def bucket_stats(rows: Sequence[tuple[str, Decimal]]) -> BucketStats:
     )
 
 
-def spread_interval(rows: Sequence[tuple[str, Decimal, str]]) -> SpreadInterval:
-    """`rows` = (ticker, excess %p, bucket). See the module docstring for the rules."""
-    high = [(t, v) for t, v, b in rows if b == "high"]
-    low = [(t, v) for t, v, b in rows if b == "low"]
-    few = any(
-        len(side) < FEW_SAMPLES or len({t for t, _ in side}) < MIN_BUCKET_TICKERS
-        for side in (high, low)
-    )
-    if not high or not low:
-        verdict = "few_samples" if few else "not_computable"
-        return SpreadInterval(spread=None, low=None, high=None, verdict=verdict)
-    # Per ticker: (sum high, count high, sum low, count low), so one round costs O(tickers).
-    sums: dict[str, list] = {}
-    for ticker, value, bucket in rows:
-        entry = sums.setdefault(ticker, [Decimal(0), 0, Decimal(0), 0])
+def time_block(day: date) -> tuple[int, int]:
+    """Calendar half-year of a sample date: (year, 0 for Jan-Jun, 1 for Jul-Dec)."""
+    return (day.year, 0 if day.month <= 6 else 1)
+
+
+def _group_sums(
+    rows: Sequence[tuple[str, date, Decimal, str]], key: Callable[[str, date], Hashable]
+) -> dict[Hashable, list]:
+    """Per group: [sum high, count high, sum low, count low], so one round costs O(groups)."""
+    sums: dict[Hashable, list] = {}
+    for ticker, day, value, bucket in rows:
+        entry = sums.setdefault(key(ticker, day), [Decimal(0), 0, Decimal(0), 0])
         if bucket == "high":
             entry[0] += value
             entry[1] += 1
         elif bucket == "low":
             entry[2] += value
             entry[3] += 1
+    return sums
+
+
+def _bootstrap(sums: Mapping[Hashable, list], seed: int) -> tuple[Decimal, Decimal] | None:
+    """2.5% and 97.5% of the resampled spread; None if too many rounds had an empty bucket."""
     names = sorted(sums)
-    rng = random.Random(BOOTSTRAP_SEED)
+    rng = random.Random(seed)
     draws: list[Decimal] = []
     empty = 0
     with localcontext() as context:
         context.prec = 60
-        spread = sum(v for _, v in high) / len(high) - sum(v for _, v in low) / len(low)
         for _ in range(BOOTSTRAP_ROUNDS):
             sh, nh, sl, nl = Decimal(0), 0, Decimal(0), 0
             for name in rng.choices(names, k=len(names)):
@@ -210,12 +216,36 @@ def spread_interval(rows: Sequence[tuple[str, Decimal, str]]) -> SpreadInterval:
                 empty += 1
                 continue
             draws.append(sh / nh - sl / nl)
-        rounded = spread.quantize(_PCT, rounding=ROUND_HALF_UP)
         if empty > MAX_EMPTY_ROUNDS or len(draws) < 2:
-            verdict = "few_samples" if few else "not_computable"
-            return SpreadInterval(spread=rounded, low=None, high=None, verdict=verdict)
+            return None
         cuts = quantiles(sorted(draws), n=40, method="inclusive")
-        lower, upper = cuts[0], cuts[-1]  # 2.5% and 97.5%
+    return cuts[0], cuts[-1]
+
+
+def spread_interval(rows: Sequence[tuple[str, date, Decimal, str]]) -> SpreadInterval:
+    """`rows` = (ticker, sample date, excess %p, bucket). See the module docstring for the rules."""
+    high = [(t, v) for t, _, v, b in rows if b == "high"]
+    low = [(t, v) for t, _, v, b in rows if b == "low"]
+    few = any(
+        len(side) < FEW_SAMPLES or len({t for t, _ in side}) < MIN_BUCKET_TICKERS
+        for side in (high, low)
+    )
+    blocks = _group_sums(rows, lambda _, day: time_block(day))
+    method = "ticker_and_time" if len(blocks) >= MIN_TIME_BLOCKS else "ticker_only"
+    if not high or not low:
+        verdict = "few_samples" if few else "not_computable"
+        return SpreadInterval(spread=None, low=None, high=None, verdict=verdict, method=method)
+    with localcontext() as context:
+        context.prec = 60
+        spread = sum(v for _, v in high) / len(high) - sum(v for _, v in low) / len(low)
+    rounded = spread.quantize(_PCT, rounding=ROUND_HALF_UP)
+    intervals = [_bootstrap(_group_sums(rows, lambda ticker, _: ticker), BOOTSTRAP_SEED)]
+    if method == "ticker_and_time":
+        intervals.append(_bootstrap(blocks, TIME_BOOTSTRAP_SEED))
+    if any(found is None for found in intervals):
+        verdict = "few_samples" if few else "not_computable"
+        return SpreadInterval(spread=rounded, low=None, high=None, verdict=verdict, method=method)
+    lower, upper = max(intervals, key=lambda found: found[1] - found[0])
     lower = lower.quantize(_PCT, rounding=ROUND_HALF_UP)
     upper = upper.quantize(_PCT, rounding=ROUND_HALF_UP)
     if few:
@@ -226,7 +256,7 @@ def spread_interval(rows: Sequence[tuple[str, Decimal, str]]) -> SpreadInterval:
         verdict = "negative"
     else:
         verdict = "unclear"
-    return SpreadInterval(spread=rounded, low=lower, high=upper, verdict=verdict)
+    return SpreadInterval(spread=rounded, low=lower, high=upper, verdict=verdict, method=method)
 
 
 Keep = Callable[[Sample, str], bool]  # (sample, horizon) -> use this sample
@@ -238,14 +268,15 @@ def evaluate(
     stats: dict[str, dict[str, BucketStats]] = {}
     spreads: dict[str, SpreadInterval] = {}
     for horizon in HORIZONS:
-        rows: list[tuple[str, Decimal, str]] = []
+        rows: list[tuple[str, date, Decimal, str]] = []
         for sample in samples:
             value = sample.excess[horizon]
             if value is None or (keep is not None and not keep(sample, horizon)):
                 continue
-            rows.append((sample.ticker, value, bucket_of(total_score(sample.scores, weights))))
+            bucket = bucket_of(total_score(sample.scores, weights))
+            rows.append((sample.ticker, sample.as_of, value, bucket))
         stats[horizon] = {
-            name: bucket_stats([(t, v) for t, v, b in rows if b == name])
+            name: bucket_stats([(t, v) for t, _, v, b in rows if b == name])
             for name in ("high", "mid", "low")
         }
         spreads[horizon] = spread_interval(rows)

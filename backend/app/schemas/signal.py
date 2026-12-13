@@ -132,13 +132,19 @@ IntervalVerdict = Literal["positive", "negative", "unclear", "few_samples", "not
 SplitMethod = Literal["tickers", "time"]
 
 
+# ticker: runs saved before 2026-12-13 (ticker bootstrap only). ticker_only: fewer than 8
+# half-years, time not checked. ticker_and_time: wider of the ticker and half-year intervals.
+IntervalMethod = Literal["ticker", "ticker_only", "ticker_and_time"]
+
+
 class SpreadInterval(BaseModel):
-    """(70+ mean - under-50 mean) excess return, %p, with a ticker-bootstrap 95% interval."""
+    """(70+ mean - under-50 mean) excess return, %p, with a bootstrap 95% interval."""
 
     spread: Decimal | None
     low: Decimal | None
     high: Decimal | None
     verdict: IntervalVerdict
+    method: IntervalMethod = "ticker"
 
 
 class SplitSide(BaseModel):

@@ -4,7 +4,7 @@ import type { ForwardSummary, SpreadInterval, SplitMethod, ValidationRun } from 
 import { useApi } from "../api/useApi";
 import { Badge, ErrorBox, Loading } from "../components/ui";
 import { formatDateTime } from "../lib/format";
-import { HORIZONS, VERDICT_LABEL, VERDICT_TONE, intervalText, pctP, weightsText } from "../lib/signalFormat";
+import { HORIZONS, VERDICT_LABEL, VERDICT_TONE, intervalText, methodText, pctP, weightsText } from "../lib/signalFormat";
 
 // Display only: splits, intervals and verdicts are computed by the Python backend
 // (docs/backtest-validation-draft.md).
@@ -30,11 +30,12 @@ export function SpreadCell({ interval }: { interval: SpreadInterval | null | und
     <td className="num">
       {judged && <>{pctP(interval.spread)} <span className="muted small">{intervalText(interval)}</span> </>}
       <Verdict interval={interval} />
+      {interval.low !== null && <span className="muted small"> {methodText(interval)}</span>}
     </td>
   );
 }
 
-export const SPREAD_NOTE = "차이 = 70 이상 평균 − 50 미만 평균(SPY 대비 초과수익률, %p). 95% 구간이 0을 포함하면 구분 안 됨. 자세한 수치는 명령줄 출력·결과 파일에서 봅니다.";
+export const SPREAD_NOTE = "차이 = 70 이상 평균 − 50 미만 평균(SPY 대비 초과수익률, %p). 95% 구간은 종목 단위와 반기 단위 재표본 중 넓은 쪽(반기 8개 미만이면 종목만)이며, 0을 포함하면 구분 안 됨. 자세한 수치는 명령줄 출력·결과 파일에서 봅니다.";
 
 /** readOnly: runs made by app.history_cli; confirming happens only on the command line. */
 export function ValidationView({ run, onChange, readOnly = false }: { run: ValidationRun; onChange?: (run: ValidationRun) => void; readOnly?: boolean }) {

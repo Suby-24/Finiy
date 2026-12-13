@@ -72,7 +72,7 @@ def summarize(
     spy_last = benchmark[-1].bar_date if benchmark else None
     horizons = {}
     for horizon, days in HORIZONS.items():
-        rows: list[tuple[str, Decimal, str]] = []
+        rows: list[tuple[str, date, Decimal, str]] = []
         pending = 0
         for record in scored:
             bars = bars_by_ticker.get(record["ticker"]) or []
@@ -92,12 +92,13 @@ def summarize(
             with localcontext() as context:
                 context.prec = 60
                 excess = (end.close / start.close - spy_end.close / spy_start.close) * 100
-            rows.append((record["ticker"], excess, bucket_of(Decimal(record["buy_score"]))))
+            bucket = bucket_of(Decimal(record["buy_score"]))
+            rows.append((record["ticker"], start_day, excess, bucket))
         horizons[horizon] = ForwardHorizon(
             evaluated=len(rows),
             pending=pending,
             stats={
-                name: bucket_stats([(t, v) for t, v, b in rows if b == name])
+                name: bucket_stats([(t, v) for t, _, v, b in rows if b == name])
                 for name in ("high", "mid", "low")
             },
             spread=spread_interval(rows),

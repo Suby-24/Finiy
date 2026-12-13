@@ -8,7 +8,7 @@ import random
 from datetime import date, timedelta
 from decimal import Decimal as D
 
-from app.schemas.signal import SignalWeights
+from app.schemas.signal import SignalWeights, SpreadInterval
 from app.services.backtest_validation import (
     MIN_SPLIT_TICKERS,
     run_validation,
@@ -16,13 +16,16 @@ from app.services.backtest_validation import (
     split_tickers,
     time_boundary,
 )
-from app.services.signal_backtest import Sample, spread_interval
+from app.services.signal_backtest import MIN_TIME_BLOCKS, Sample, spread_interval, time_block
 from app.services.signal_score import DEFAULT_WEIGHTS
 from tests.test_signal_score import make_bars, wave
 
 
 def _rows(seed: int, effect: float, tickers: int = 20, per_ticker: int = 9):
-    """(ticker, excess, bucket) rows; excess = ticker effect + bucket effect + noise."""
+    """(ticker, date, excess, bucket) rows; excess = ticker effect + bucket effect + noise.
+
+    All samples fall in one half-year, so only the ticker interval applies (ticker_only).
+    """
     rng = random.Random(seed)
     rows = []
     for t in range(tickers):
@@ -31,7 +34,24 @@ def _rows(seed: int, effect: float, tickers: int = 20, per_ticker: int = 9):
             bucket = ("high", "mid", "low")[k % 3]
             shift = {"high": effect, "mid": 0, "low": -effect}[bucket]
             value = D(str(round(base + shift + rng.gauss(0, 8), 4)))
-            rows.append((f"T{t}", value, bucket))
+            rows.append((f"T{t}", date(2026, 1, 5) + timedelta(weeks=k), value, bucket))
+    return rows
+
+
+def _common_shock_rows(seed: int, half_years: int = 20, tickers: int = 20):
+    """No true effect, but in each half-year all 70+ samples share one shock and all under-50
+    samples share its opposite (names that score high together move together)."""
+    rng = random.Random(seed)
+    rows = []
+    for h in range(half_years):
+        shock = rng.gauss(0, 6)
+        start = date(2006 + h // 2, 1 if h % 2 == 0 else 7, 2)
+        for t in range(tickers):
+            for k in range(3):
+                bucket = ("high", "mid", "low")[(t + k) % 3]
+                sign = {"high": 1, "mid": 0, "low": -1}[bucket]
+                value = D(str(round(sign * shock + rng.gauss(0, 1), 4)))
+                rows.append((f"T{t}", start + timedelta(weeks=4 * k), value, bucket))
     return rows
 
 
@@ -78,8 +98,39 @@ def test_interval_is_reproducible_and_flags_thin_data() -> None:
     assert spread_interval(rows) == spread_interval(rows)
     thin = spread_interval(_rows(3, effect=6, tickers=2))
     assert thin.verdict == "few_samples" and thin.low is not None  # interval still shown
-    no_low = spread_interval([r for r in rows if r[2] != "low"])
+    no_low = spread_interval([r for r in rows if r[3] != "low"])
     assert no_low.spread is None and no_low.verdict == "few_samples"
+
+
+def test_half_year_interval_catches_moves_shared_within_a_period() -> None:
+    rows = _common_shock_rows(seed=4)
+    both = spread_interval(rows)
+    one_period = [(t, date(2026, 1, 5), v, b) for t, _, v, b in rows]
+    ticker = spread_interval(one_period)
+    assert ticker.method == "ticker_only" and ticker.verdict in ("positive", "negative")
+    assert both.method == "ticker_and_time" and both.spread == ticker.spread
+    assert both.high - both.low > 3 * (ticker.high - ticker.low)
+    assert both.verdict == "unclear"
+
+
+def test_no_effect_with_shared_moves_rarely_looks_like_an_effect() -> None:
+    verdicts = [spread_interval(_common_shock_rows(seed)).verdict for seed in range(40)]
+    wrong = sum(v != "unclear" for v in verdicts)
+    assert wrong <= 6  # about 5% expected; the ticker interval alone is wrong far more often
+
+
+def test_time_interval_needs_eight_half_years() -> None:
+    assert time_block(date(2026, 6, 30)) == (2026, 0) and time_block(date(2026, 7, 1)) == (2026, 1)
+    rows = _common_shock_rows(seed=5, half_years=MIN_TIME_BLOCKS)
+    assert spread_interval(rows).method == "ticker_and_time"
+    fewer = [r for r in rows if r[1] < date(2006 + (MIN_TIME_BLOCKS - 1) // 2, 7, 1)]
+    assert len({time_block(r[1]) for r in fewer}) == MIN_TIME_BLOCKS - 1
+    assert spread_interval(fewer).method == "ticker_only"
+
+
+def test_interval_saved_before_the_method_field_reads_as_ticker() -> None:
+    old = {"spread": "1.00", "low": "-0.50", "high": "2.00", "verdict": "unclear"}
+    assert SpreadInterval.model_validate(old).method == "ticker"
 
 
 def test_run_validation_on_synthetic_bars() -> None:

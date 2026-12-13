@@ -1,4 +1,4 @@
-import type { Bucket, Horizon, IntervalVerdict, SignalVariable, SpreadInterval, Weights } from "../api/types";
+import type { Bucket, Horizon, IntervalMethod, IntervalVerdict, SignalVariable, SpreadInterval, Weights } from "../api/types";
 import { formatSignedPct, n } from "./format";
 
 // Display only: scores, returns and statistics are calculated and rounded by the Python backend.
@@ -43,5 +43,12 @@ export const VERDICT_TONE: Record<IntervalVerdict, "good" | "bad" | "neutral" | 
   few_samples: "warn",
   not_computable: "warn",
 };
+export const METHOD_LABEL: Record<IntervalMethod, string> = {
+  ticker_and_time: "종목·기간",
+  ticker_only: "종목만(기간 검증 안 됨)",
+  ticker: "이전 방식(종목만)",
+};
+export const methodText = (i: SpreadInterval) => METHOD_LABEL[i.method ?? "ticker"];
+
 export const intervalText = (i: SpreadInterval) =>
   i.low === null || i.high === null ? "구간 없음" : `[${pctP(i.low)}, ${pctP(i.high)}]`;
