@@ -55,6 +55,8 @@ def test_held_ticker_has_sell_score_and_weight_limit(api) -> None:
     assert keys == ["review", "resistance", "year_high", "support"]
     review = prices["levels"][0]
     assert review["reached"] is False and review["vs_cost_pct"] is not None
+    brk = body["support_break"]  # held: a break in the last 5 bars or null
+    assert brk is None or set(brk) == {"break_date", "support", "close", "below_pct"}
 
 
 def test_unheld_ticker_hides_sell_and_missing_spy_blocks_total(api) -> None:
@@ -63,7 +65,7 @@ def test_unheld_ticker_hides_sell_and_missing_spy_blocks_total(api) -> None:
     signal = body["signal"]
     assert body["held"] is False and body["weight_limit"] is None
     assert signal["sell_score"] is None and signal["sell_verdict"] is None
-    assert body["sell_prices"] is None
+    assert body["sell_prices"] is None and body["support_break"] is None
     b1 = next(v for v in signal["variables"] if v["key"] == "B1")
     assert b1["reason"] == "no_benchmark" and signal["buy_score"] is None
     assert body["benchmark"]["fetch"] is None

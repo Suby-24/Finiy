@@ -9,6 +9,9 @@ docs/sell-price-draft.md (AI-recommended design, user instruction 2026-12-11):
 - User review 2026-12-13: when the review price is more than 50% above the close, the nearest
   resistance becomes the primary reference (if one exists); with no swing support below,
   the 52-week low is the support to re-check (basis "year_low").
+- Support break (docs/support-break-draft.md, approved 2026-12-13): the most recent of the last
+  5 bars whose close is below the nearest swing support under the previous close, found in the
+  252 bars before that day. No support or fewer than 252 earlier bars -> that day is not judged.
 Prices 2 decimals, percents 2 decimals, ROUND_HALF_UP. Results of user rules, not advice.
 """
 
@@ -16,7 +19,7 @@ from collections.abc import Sequence
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, localcontext
 
 from app.schemas.chart import DailyBar
-from app.schemas.signal import SellPriceKey, SellPriceLevel, SellPrices
+from app.schemas.signal import SellPriceKey, SellPriceLevel, SellPrices, SupportBreak
 from app.services.chart_indicators import sma, swing_levels
 from app.services.signal_score import SELL_REVIEW_AT, SMA_WINDOW, YEAR_BARS, scale
 
@@ -24,6 +27,7 @@ _CENT = Decimal("0.01")
 _SCORE = Decimal("0.1")
 _HUNDRED = Decimal(100)
 _A3_TOP = Decimal("1.2")  # A3 scores 0 at +20% over SMA200
+BREAK_LOOKBACK = 5  # trading days, the last bar included
 FAR_REVIEW_PCT = Decimal(50)  # review price this far above the close -> resistance is primary
 
 
@@ -123,3 +127,24 @@ def sell_prices(bars: Sequence[DailyBar], average_cost: Decimal | None) -> SellP
         ],
         primary="resistance" if far and resistance is not None else "review",
     )
+
+
+def recent_support_break(bars: Sequence[DailyBar]) -> SupportBreak | None:
+    """Most recent close in the last 5 bars below the support seen the day before.
+
+    `bars` oldest first.
+    """
+    for j in range(len(bars) - 1, max(len(bars) - BREAK_LOOKBACK, YEAR_BARS) - 1, -1):
+        before = bars[j - YEAR_BARS : j]
+        supports = swing_levels(before, before[-1].close).supports
+        if not supports:
+            continue
+        support, close = supports[0].price, bars[j].close
+        if close < support:
+            return SupportBreak(
+                break_date=bars[j].bar_date,
+                support=_q(support),
+                close=_q(close),
+                below_pct=_pct(close, support),
+            )
+    return None

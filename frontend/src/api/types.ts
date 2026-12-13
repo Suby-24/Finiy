@@ -305,10 +305,18 @@ export interface SellPrices {
   reason: string | null;
 }
 
+export interface SupportBreak {
+  break_date: string;
+  support: string;
+  close: string;
+  below_pct: string;
+}
+
 export interface SignalResponse {
   signal: SignalScore;
   held: boolean;
   sell_prices: SellPrices | null;
+  support_break: SupportBreak | null;
   weight_limit: { status: "exceeded" | "within" | "not_set" | "unknown"; weight_pct: string | null; limit_pct: string | null } | null;
   benchmark: { ticker: string; fetch: { from_date: string; to_date: string; fetched_at: string } | null };
 }

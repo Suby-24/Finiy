@@ -46,6 +46,15 @@ class SignalScore(BaseModel):
     warnings: list[str]
 
 
+class SupportBreak(BaseModel):
+    """A close below the nearest swing support seen the day before (docs/support-break-draft.md)."""
+
+    break_date: date
+    support: Decimal  # nearest swing support below the previous close, from the 252 bars before
+    close: Decimal  # the close that fell below it
+    below_pct: Decimal  # (close / support - 1) * 100, 2 places, negative
+
+
 SellPriceKey = Literal["review", "resistance", "year_high", "support"]
 
 

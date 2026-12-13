@@ -194,6 +194,7 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
   const s = data.signal;
   const spyMissing = s.variables.some((v) => v.reason && SPY_REASONS.includes(v.reason));
   const limit = data.weight_limit;
+  const brk = data.support_break;
   return (
     <Card title="매수·매도 규칙 점수" extra={<span className="muted small">기준일 {s.as_of} · 사용자가 정한 규칙의 결과</span>}>
       <Notice tone="warn">투자 권고가 아닙니다. 매수·매도는 직접 판단해서 하세요.</Notice>
@@ -208,14 +209,19 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
         )}
         {data.held && (
           <>
-            {" · "}매도 점수{" "}
-            {s.sell_score === null ? (
-              <span className="muted">계산 불가</span>
-            ) : (
+            {" · "}지지선 이탈{" "}
+            {brk ? (
               <>
-                <strong>{s.sell_score}</strong> → {s.sell_verdict === "sell_review" ? <Badge tone="warn">매도 검토</Badge> : <Badge>해당 없음</Badge>}
+                <Badge tone="warn">지지선 이탈</Badge>{" "}
+                <span className="small">
+                  {brk.break_date} 종가 {formatUsd(n(brk.close))} &lt; 지지 {formatUsd(n(brk.support))} ({formatSignedPct(n(brk.below_pct))})
+                </span>
               </>
+            ) : (
+              <Badge>해당 없음</Badge>
             )}
+            {" · "}
+            <span className="muted">매도 점수 {s.sell_score ?? "계산 불가"} (참고)</span>
           </>
         )}
         {limit?.status === "exceeded" && (
@@ -226,7 +232,9 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
         )}
       </p>
       <p className="muted small">
-        판정: 매수 70 이상 매수 후보, 50~70 관찰. {data.held ? "매도 점수 70 이상 매도 검토 (A1·A3 뒤집은 값의 평균). " : "매도 점수는 보유 종목에만 표시합니다. "}
+        판정: 매수 70 이상 매수 후보, 50~70 관찰. {data.held
+          ? "지지선 이탈: 최근 5거래일 안에 종가가 전날 기준 가장 가까운 지지선 아래로 내려감. 매도 점수(A1·A3 뒤집은 값의 평균)는 참고값이며 모의실험에서 매도 기준으로 쓴 성적이 낮았습니다. "
+          : "지지선 이탈과 매도 점수는 보유 종목에만 표시합니다. "}
         {limit?.status === "unknown" && "비중 상한 확인에는 모든 보유 종목의 가격이 필요합니다. "}
       </p>
       {s.new_low && (

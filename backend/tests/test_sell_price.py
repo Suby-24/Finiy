@@ -5,7 +5,7 @@ from decimal import Decimal as D
 import pytest
 
 from app.services.chart_indicators import sma
-from app.services.sell_price import review_price, sell_prices, sell_score_at
+from app.services.sell_price import recent_support_break, review_price, sell_prices, sell_score_at
 from app.services.signal_score import score_signal
 from tests.test_signal_score import START, make_bars, wave
 
@@ -100,3 +100,63 @@ def test_no_support_falls_back_to_year_low() -> None:
     assert support.basis == "year_low"
     assert support.price == min(b.low for b in bars[-252:]).quantize(D("0.01"))
     assert result.primary == "review"  # far, but no resistance to fall back to
+
+
+def _flat_with_dip(closes: dict[int, str], n: int = 260):
+    """Flat 100 bars with one-day dips to 90 at bars 100 and 150 (a 2-touch swing support)."""
+    from datetime import timedelta
+
+    from app.schemas.chart import DailyBar
+
+    out, d = [], START
+    for i in range(n):
+        while d.weekday() >= 5:
+            d += timedelta(days=1)
+        price = D(closes.get(i, "90" if i in (100, 150) else "100"))
+        out.append(
+            DailyBar(
+                ticker="AAA",
+                bar_date=d,
+                open=price,
+                high=price,
+                low=price,
+                close=price,
+                volume=D(1000),
+            )
+        )
+        d += timedelta(days=1)
+    return out
+
+
+def test_support_break_today() -> None:
+    bars = _flat_with_dip({259: "89"})
+    brk = recent_support_break(bars)
+    assert brk is not None and brk.break_date == bars[259].bar_date
+    assert (brk.support, brk.close, brk.below_pct) == (D("90.00"), D("89.00"), D("-1.11"))
+
+
+def test_support_break_three_days_ago() -> None:
+    bars = _flat_with_dip({i: "89" for i in range(256, 260)})
+    brk = recent_support_break(bars)
+    # later days start from a close of 89, with no support below it
+    assert brk is not None and brk.break_date == bars[256].bar_date and brk.support == D("90.00")
+
+
+def test_support_break_six_days_ago_is_gone() -> None:
+    assert recent_support_break(_flat_with_dip({i: "89" for i in range(254, 260)})) is None
+
+
+def test_support_break_needs_a_support() -> None:
+    bars = _flat_with_dip({100: "100", 150: "100", 259: "95"})  # no dips: no swing low
+    assert recent_support_break(bars) is None
+
+
+def test_support_break_needs_252_earlier_bars() -> None:
+    assert recent_support_break(_flat_with_dip({251: "89"}, n=252)) is None
+    assert recent_support_break(_flat_with_dip({252: "89"}, n=253)) is not None
+
+
+def test_support_break_reports_the_latest() -> None:
+    bars = _flat_with_dip({257: "89", 259: "88"})
+    brk = recent_support_break(bars)
+    assert brk is not None and brk.break_date == bars[259].bar_date and brk.close == D("88.00")
