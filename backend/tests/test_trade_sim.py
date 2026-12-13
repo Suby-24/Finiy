@@ -99,7 +99,7 @@ def test_sell_review_exits_next_open() -> None:
     prices = [("100", "100"), ("100", "100"), ("100", "130"), ("125", "125"), ("125", "125")]
     sell = lambda ticker, i: D("80") if i == 2 else D("10")  # noqa: E731
     m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True)]}, sell)
-    (t,) = simulate(m, cfg()).trades
+    (t,) = simulate(m, cfg(exit_rule="sell_review")).trades
     assert t.reason == "sell_review" and t.exit_date == days(5)[3] and t.exit_price == D("125.00")
     assert t.return_pct == D("25.00") and t.hold_days == 2
 
@@ -155,3 +155,119 @@ def test_too_few_days_raises() -> None:
     m = market({"AAA": flat("AAA", 1)}, 1, {})
     with pytest.raises(ValueError):
         simulate(m, cfg())
+
+
+def test_support_break_exits_next_open() -> None:
+    prices = [("100", "100"), ("100", "100"), ("100", "94"), ("93", "93"), ("93", "93")]
+    sigs = {0: [Signal("AAA", D("80"), True, D("95"))]}
+    m = market({"AAA": bars("AAA", prices)}, 5, sigs, lambda t, i: D("99"))  # sell score ignored
+    (t,) = simulate(m, cfg(exit_rule="support_break")).trades
+    assert t.reason == "support_break" and t.exit_date == days(5)[3] and t.exit_price == D("93.00")
+
+
+def test_support_break_without_support_holds() -> None:
+    m = market({"AAA": flat("AAA", 5)}, 5, {0: [Signal("AAA", D("80"), True, None)]})
+    (t,) = simulate(m, cfg(exit_rule="support_break")).trades
+    assert t.reason == "open_at_end"
+
+
+def test_trailing_exits_after_falling_from_peak() -> None:
+    prices = [("100", "100"), ("100", "120"), ("120", "110"), ("110", "102"), ("101", "101")]
+    m = market({"AAA": bars("AAA", prices)}, 6, {0: [Signal("AAA", D("80"), True)]})
+    (t,) = simulate(m, cfg(exit_rule="trailing")).trades
+    # peak close 120; 102 = 120 x 0.85 -> sell next open at 101
+    assert t.reason == "trailing" and t.exit_date == days(6)[4] and t.exit_price == D("101.00")
+
+
+def test_hold_rule_only_uses_max_hold() -> None:
+    m = market(
+        {"AAA": flat("AAA", 12)}, 12, {0: [Signal("AAA", D("80"), True)]}, lambda t, i: D("99")
+    )
+    (t,) = simulate(m, cfg(exit_rule="hold", max_hold_days=7)).trades
+    assert t.reason == "max_hold"
+
+
+def test_no_cap_keeps_holding() -> None:
+    m = market({"AAA": flat("AAA", 12)}, 12, {0: [Signal("AAA", D("80"), True)]})
+    (t,) = simulate(m, cfg(exit_rule="hold", max_hold_days=None)).trades
+    assert t.reason == "open_at_end"
+
+
+def test_support_sma50_uses_support_before_arming() -> None:
+    prices = [("100", "100"), ("100", "100"), ("100", "94"), ("93", "93"), ("93", "93")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True, D("95"))]})
+    m.sma = lambda t, i, w: D("200")  # would sell at once if it were used
+    (t,) = simulate(m, cfg(exit_rule="support_sma50")).trades
+    assert t.reason == "support_break" and t.exit_date == days(5)[3]
+
+
+def test_support_sma50_switches_to_trend_after_gain() -> None:
+    prices = [("100", "100"), ("100", "111"), ("111", "104"), ("103", "103"), ("103", "103")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True, D("90"))]})
+    m.sma = lambda t, i, w: D("105")
+    (t,) = simulate(m, cfg(exit_rule="support_sma50")).trades
+    # armed at 111 (>= 110); 104 < SMA50 105 -> sell next open; support 90 never hit
+    assert t.reason == "trend_break" and t.exit_date == days(5)[3] and t.exit_price == D("103.00")
+
+
+def test_spike_exits_after_fast_gain_above_entry() -> None:
+    prices = [("100", "100"), ("100", "100"), ("105", "105"), ("105", "112"), ("113", "113")]
+    m = market({"AAA": bars("AAA", prices)}, 6, {0: [Signal("AAA", D("80"), True)]})
+    (t,) = simulate(m, cfg(exit_rule="spike", spike_days=2, spike_pct=D(10))).trades
+    # 112 / 100 (2 bars back) = +12% >= 10%, above entry 100 -> sell next open at 113
+    assert t.reason == "spike" and t.exit_date == days(6)[4] and t.exit_price == D("113.00")
+
+
+def test_spike_below_entry_holds() -> None:
+    prices = [("120", "120"), ("120", "120"), ("100", "90"), ("92", "92"), ("101", "101")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True)]})
+    (t,) = simulate(m, cfg(exit_rule="spike", spike_days=2, spike_pct=D(10))).trades
+    # 101 / 90 = +12% but still below the 120 entry: a rebound, not a spike
+    assert t.reason == "open_at_end"
+
+
+def test_overheat_exits_when_far_above_sma20() -> None:
+    prices = [("100", "100"), ("100", "100"), ("100", "110"), ("111", "111"), ("111", "111")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True)]})
+    m.sma = lambda t, i, w: D("100")
+    m.atr14 = lambda t, i: D("4")
+    (t,) = simulate(m, cfg(exit_rule="overheat")).trades
+    # (110 - 100) / 4 = 2.5 >= k 2.5 -> sell next open at 111
+    assert t.reason == "overheat" and t.exit_date == days(5)[3] and t.exit_price == D("111.00")
+
+
+def test_overheat_skips_zero_atr() -> None:
+    prices = [("100", "100"), ("100", "100"), ("100", "110"), ("111", "111"), ("111", "111")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True)]})
+    m.sma = lambda t, i, w: D("100")
+    m.atr14 = lambda t, i: D("0")
+    (t,) = simulate(m, cfg(exit_rule="overheat")).trades
+    assert t.reason == "open_at_end"
+
+
+@pytest.mark.parametrize("rule", ["spike", "overheat"])
+def test_spike_and_overheat_keep_the_support_stop(rule: str) -> None:
+    prices = [("100", "100"), ("100", "100"), ("100", "94"), ("93", "93"), ("93", "93")]
+    m = market({"AAA": bars("AAA", prices)}, 5, {0: [Signal("AAA", D("80"), True, D("95"))]})
+    m.sma = lambda t, i, w: D("1")  # would look overheated if the support stop came second
+    m.atr14 = lambda t, i: D("1")
+    (t,) = simulate(m, cfg(exit_rule=rule, spike_days=1, spike_pct=D(-50))).trades
+    assert t.reason == "support_break" and t.exit_date == days(5)[3]
+
+
+def test_atr14_is_the_mean_true_range() -> None:
+    data = {"AAA": bars("AAA", [("100", "102")] * 16)}
+    m = Market(data, flat("SPY", 16), W)
+    # each bar: high 102, low 100, previous close 102 -> true range 2
+    assert m.atr14("AAA", 13) is None
+    assert m.atr14("AAA", 14) == D(2)
+
+
+def test_spike_and_overheat_defaults() -> None:
+    c = SimConfig()
+    assert (c.exit_rule, c.spike_days, c.spike_pct, c.overheat_k) == (
+        "support_break",
+        20,
+        D(15),
+        D("2.5"),
+    )

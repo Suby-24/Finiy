@@ -6,7 +6,14 @@ docs/trade-sim-draft.md (approved 2026-12-13):
   day's open. Up to `slots` holdings; more candidates than free slots -> higher buy score first,
   then ticker. Amount = equity at the signal close / slots, at most the cash left.
 - Market filter (optional): no new buys while SPY close < SPY SMA200 on the signal day.
-- Sell: daily sell score (close) >= 70 -> next open. Held `max_hold_days` calendar days -> next
+- Sell (exit_rule, added 2026-12-13 on user request): sell_review = daily sell score (close)
+  >= 70; support_break = close below the C1 support at the signal (none -> max hold only);
+  support_sma50 = support stop until a close >= entry +10%, then a close below SMA50;
+  trailing = close <= peak close since entry x (1 - 15%); hold = max hold only.
+  spike / overheat (added 2026-12-13 on user request): support stop first; then, only while
+  the close is above the entry price, spike = N-trading-day return >= X% and overheat =
+  (close - SMA20) / ATR14 >= k (ATR14 = simple mean of 14 true ranges; ATR 0 -> no sell).
+  Each -> next open. Held `max_hold_days` calendar days -> next
   open. A ticker whose bars end before the simulation ends is sold at its last close.
 - Cost: `cost_pct` of each trade amount, on both buy and sell. Fractional shares.
 - Random control: same slots and exits; each week buys as many names as the rule had
@@ -36,6 +43,7 @@ _HUNDRED = Decimal(100)
 _PCT = Decimal("0.01")
 _MONEY = Decimal("0.01")
 TRADING_DAYS = 252
+ATR_WINDOW = 14
 
 
 def _q(value: Decimal, step: Decimal = _PCT) -> Decimal:
@@ -51,6 +59,7 @@ class Signal:
     ticker: str
     buy_score: Decimal
     candidate: bool  # buy_candidate and not sell_review the same day
+    support: Decimal | None = None  # C1 support price at the signal
 
 
 @dataclass
@@ -61,6 +70,9 @@ class _Position:
     entry_date: date
     entry_price: Decimal
     last_close: Decimal
+    support: Decimal | None
+    peak: Decimal
+    armed: bool = False  # support_sma50: switched from the support stop to SMA50
 
 
 class Market:
@@ -90,7 +102,12 @@ class Market:
                     continue
                 review = s.sell_score is not None and s.sell_score >= SELL_REVIEW_AT
                 self.signals.setdefault(window[-1].bar_date, []).append(
-                    Signal(ticker, s.buy_score, s.buy_verdict == "buy_candidate" and not review)
+                    Signal(
+                        ticker,
+                        s.buy_score,
+                        s.buy_verdict == "buy_candidate" and not review,
+                        s.support_price,
+                    )
                 )
         start = min(self.signals) if self.signals else None
         self.calendar = [d for d in spy_dates if start is not None and d >= start]
@@ -105,6 +122,33 @@ class Market:
             if i >= SMA_WINDOW - 1:
                 self.spy_below[day] = close < total / SMA_WINDOW
         self._sell: dict[tuple[str, int], Decimal | None] = {}
+        self._sma: dict[tuple[str, int, int], Decimal | None] = {}
+        self._atr: dict[tuple[str, int], Decimal | None] = {}
+
+    def sma(self, ticker: str, i: int, window: int) -> Decimal | None:
+        key = (ticker, i, window)
+        if key not in self._sma:
+            self._sma[key] = sma(self.bars[ticker][max(0, i - window + 1) : i + 1], window)
+        return self._sma[key]
+
+    def atr14(self, ticker: str, i: int) -> Decimal | None:
+        """Simple mean of the last 14 true ranges (not Wilder smoothing); None if too short."""
+        key = (ticker, i)
+        if key not in self._atr:
+            value = None
+            if i >= ATR_WINDOW:
+                bars = self.bars[ticker]
+                ranges = [
+                    max(
+                        bars[j].high - bars[j].low,
+                        abs(bars[j].high - bars[j - 1].close),
+                        abs(bars[j].low - bars[j - 1].close),
+                    )
+                    for j in range(i - ATR_WINDOW + 1, i + 1)
+                ]
+                value = sum(ranges, Decimal(0)) / ATR_WINDOW
+            self._atr[key] = value
+        return self._atr[key]
 
     def sell_score(self, ticker: str, i: int) -> Decimal | None:
         key = (ticker, i)
@@ -129,7 +173,9 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
     cash = config.initial
     positions: dict[str, _Position] = {}
     pending_sells: dict[str, str] = {}
-    pending_buys: list[tuple[str, date, Decimal]] = []
+    pending_buys: list[tuple[str, date, Decimal, Decimal | None]] = []
+    keep = 1 - config.trailing_pct / _HUNDRED
+    arm = 1 + config.arm_pct / _HUNDRED
     trades: list[Trade] = []
     curve: list[tuple[date, Decimal]] = []
     exposure: list[Decimal] = []
@@ -160,7 +206,7 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             i = market.index[ticker].get(day)
             if i is not None:
                 close_position(ticker, day, market.bars[ticker][i].open, pending_sells.pop(ticker))
-        for ticker, signal_day, amount in pending_buys:
+        for ticker, signal_day, amount, support in pending_buys:
             i = market.index[ticker].get(day)
             if i is None or ticker in positions or len(positions) >= config.slots:
                 continue
@@ -176,6 +222,8 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
                 entry_date=day,
                 entry_price=price,
                 last_close=price,
+                support=support,
+                peak=price,
             )
         pending_buys = []
 
@@ -186,17 +234,53 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             if i is None:
                 continue
             pos.last_close = market.bars[ticker][i].close
+            pos.peak = max(pos.peak, pos.last_close)
             if i == len(market.bars[ticker]) - 1 and day != last_day:
                 pending_sells.pop(ticker, None)
                 close_position(ticker, day, pos.last_close, "data_end")
             elif ticker in pending_sells:
                 continue
-            elif (day - pos.entry_date).days >= config.max_hold_days:
+            elif (
+                config.max_hold_days is not None
+                and (day - pos.entry_date).days >= config.max_hold_days
+            ):
                 pending_sells[ticker] = "max_hold"
-            else:
+            elif config.exit_rule == "sell_review":
                 score = market.sell_score(ticker, i)
                 if score is not None and score >= SELL_REVIEW_AT:
                     pending_sells[ticker] = "sell_review"
+            elif config.exit_rule == "support_break":
+                if pos.support is not None and pos.last_close < pos.support:
+                    pending_sells[ticker] = "support_break"
+            elif config.exit_rule == "support_sma50":
+                if not pos.armed and pos.last_close >= pos.entry_price * arm:
+                    pos.armed = True
+                if pos.armed:
+                    average = market.sma(ticker, i, 50)
+                    if average is not None and pos.last_close < average:
+                        pending_sells[ticker] = "trend_break"
+                elif pos.support is not None and pos.last_close < pos.support:
+                    pending_sells[ticker] = "support_break"
+            elif config.exit_rule == "trailing" and pos.last_close <= pos.peak * keep:
+                pending_sells[ticker] = "trailing"
+            elif config.exit_rule in ("spike", "overheat"):
+                if pos.support is not None and pos.last_close < pos.support:
+                    pending_sells[ticker] = "support_break"
+                elif pos.last_close > pos.entry_price:
+                    if config.exit_rule == "spike":
+                        n = config.spike_days
+                        if i >= n:
+                            base = market.bars[ticker][i - n].close
+                            if base > 0 and (pos.last_close / base - 1) * _HUNDRED >= (
+                                config.spike_pct
+                            ):
+                                pending_sells[ticker] = "spike"
+                    else:
+                        average = market.sma(ticker, i, 20)
+                        atr = market.atr14(ticker, i)
+                        if average is not None and atr:
+                            if (pos.last_close - average) / atr >= config.overheat_k:
+                                pending_sells[ticker] = "overheat"
         invested = sum((p.shares * p.last_close for p in positions.values()), Decimal(0))
         equity = cash + invested
         curve.append((day, equity))
@@ -213,13 +297,13 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             key=lambda s: (-s.buy_score, s.ticker),
         )
         if config.picker == "random":
-            pool = sorted(s.ticker for s in signals if s.ticker not in positions)
+            pool = sorted((s for s in signals if s.ticker not in positions), key=lambda s: s.ticker)
             picks = rng.sample(pool, min(len(rule), len(pool)))
         else:
-            picks = [s.ticker for s in rule]
+            picks = rule
         free = config.slots - (len(positions) - len(pending_sells))
         slot_amount = equity / config.slots
-        pending_buys = [(t, day, slot_amount) for t in picks[: max(free, 0)]]
+        pending_buys = [(s.ticker, day, slot_amount, s.support) for s in picks[: max(free, 0)]]
 
     if last_day is not None:
         for ticker in list(positions):

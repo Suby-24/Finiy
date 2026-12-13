@@ -9,7 +9,20 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ExitReason = Literal["sell_review", "max_hold", "data_end", "open_at_end"]
+ExitReason = Literal[
+    "sell_review",
+    "support_break",
+    "trend_break",
+    "trailing",
+    "spike",
+    "overheat",
+    "max_hold",
+    "data_end",
+    "open_at_end",
+]
+ExitRule = Literal[
+    "sell_review", "support_break", "support_sma50", "trailing", "spike", "overheat", "hold"
+]
 Picker = Literal["rule", "random"]
 
 
@@ -17,10 +30,22 @@ class SimConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     picker: Picker = "rule"
+    # sell_review: daily sell score 70+; support_break: close below the support seen at the
+    # signal; support_sma50: support stop until a close >= entry x (1 + arm_pct%), then sell on
+    # a close below SMA50; trailing: close <= peak close since entry x (1 - trailing_pct%);
+    # spike: support stop, plus a close above entry with an N-day return >= spike_pct%;
+    # overheat: support stop, plus a close above entry with (close - SMA20) / ATR14 >= k;
+    # hold: max hold only.
+    exit_rule: ExitRule = "support_break"  # user decision 2026-12-13 (was sell_review)
+    trailing_pct: Decimal = Decimal(15)
+    arm_pct: Decimal = Decimal(10)
+    spike_days: int = 20  # trading days
+    spike_pct: Decimal = Decimal(15)
+    overheat_k: Decimal = Decimal("2.5")
     cost_pct: Decimal = Decimal("0.1")  # per side, % of the trade amount
     market_filter: bool = False  # no new buys while SPY close < SPY SMA200
     slots: int = 20
-    max_hold_days: int = 182
+    max_hold_days: int | None = 182  # None: no cap
     initial: Decimal = Decimal(100000)
     seed: int = 0  # random picker only
 
