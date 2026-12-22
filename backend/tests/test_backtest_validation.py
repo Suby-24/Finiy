@@ -5,8 +5,10 @@ The planted-effect and no-effect data test the checking machinery itself (user d
 """
 
 import random
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
+
+import pytest
 
 from app.schemas.signal import SignalWeights, SpreadInterval
 from app.services.backtest_validation import (
@@ -18,6 +20,15 @@ from app.services.backtest_validation import (
 )
 from app.services.signal_backtest import MIN_TIME_BLOCKS, Sample, spread_interval, time_block
 from app.services.signal_score import DEFAULT_WEIGHTS
+from app.services.signal_store import (
+    AlreadyConfirmed,
+    confirm_validation,
+    delete_validation,
+    get_validation,
+    initialize_signal_db,
+    list_validations,
+    save_validation,
+)
 from tests.test_signal_score import make_bars, wave
 
 
@@ -151,3 +162,25 @@ def test_run_validation_on_synthetic_bars() -> None:
     few = run_validation({n: bars[n] for n in names[:4]}, spy, [alt])
     assert few.splits["tickers"].reason == "too_few_tickers"
     assert few.results[0].choose["tickers"] is None and few.results[0].choose["time"] is not None
+
+
+def test_store_hides_confirm_results_until_one_set_is_confirmed(tmp_path) -> None:
+    names = [f"T{i}" for i in range(10)]
+    data = {t: make_bars(t, wave(420)) for t in names}
+    alt = SignalWeights(A1=20, A3=20, B1=20, B2=20, C1=20)
+    sets = [SignalWeights(**DEFAULT_WEIGHTS), alt]
+    db = tmp_path / "signal.sqlite3"
+    initialize_signal_db(db)
+    now = datetime.now(UTC)
+    run_id = save_validation(db, run_validation(data, make_bars("SPY", wave(420)), sets), now)
+    run = get_validation(db, run_id)
+    assert run["confirmed_index"] is None and all(r["confirm"] is None for r in run["results"])
+    with pytest.raises(IndexError):
+        confirm_validation(db, run_id, 2, now)
+    confirm_validation(db, run_id, 1, now)
+    with pytest.raises(AlreadyConfirmed):
+        confirm_validation(db, run_id, 0, now)
+    first, second = list_validations(db)[0]["results"]
+    assert first["confirm"] is None and set(second["confirm"]) == {"tickers", "time"}
+    assert confirm_validation(db, 999, 0, now) is None
+    assert delete_validation(db, run_id) and not delete_validation(db, run_id)

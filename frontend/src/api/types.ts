@@ -321,105 +321,6 @@ export interface SignalResponse {
   benchmark: { ticker: string; fetch: { from_date: string; to_date: string; fetched_at: string } | null };
 }
 
-export type Weights = Record<SignalVariable, number>;
-export type Horizon = "4w" | "13w";
-export type Bucket = "high" | "mid" | "low";
-
-export interface BucketStats {
-  samples: number;
-  tickers: number;
-  mean: string | null;
-  median: string | null;
-  positive_pct: string | null;
-  few_samples: boolean;
-}
-
-export type IntervalVerdict = "positive" | "negative" | "unclear" | "few_samples" | "not_computable";
-export type SplitMethod = "tickers" | "time";
-
-// ticker: saved before 2026-12-13 (ticker bootstrap only); missing in older saved runs.
-export type IntervalMethod = "ticker" | "ticker_only" | "ticker_and_time";
-
-export interface SpreadInterval {
-  spread: string | null;
-  low: string | null;
-  high: string | null;
-  verdict: IntervalVerdict;
-  method?: IntervalMethod;
-}
-
-export interface WeightSetResult {
-  weights: Weights;
-  stats: Record<Horizon, Record<Bucket, BucketStats>>;
-  spread?: Record<Horizon, SpreadInterval> | null; // runs saved before 2026-12-07 have none
-}
-
-export interface SplitSide {
-  stats: Record<Horizon, Record<Bucket, BucketStats>>;
-  spread: Record<Horizon, SpreadInterval>;
-}
-
-export interface SplitInfo {
-  method: SplitMethod;
-  available: boolean;
-  reason: string | null;
-  choose_tickers: string[];
-  confirm_tickers: string[];
-  boundary: string | null;
-}
-
-export interface ValidationSetResult {
-  weights: Weights;
-  choose: Record<SplitMethod, SplitSide | null>;
-  confirm: Record<SplitMethod, SplitSide | null> | null; // only for the confirmed set
-}
-
-export interface ValidationRun {
-  id: number;
-  run_at: string;
-  confirmed_index: number | null;
-  confirmed_at: string | null;
-  tickers: string[];
-  missing: string[];
-  scored_samples: number;
-  skipped_samples: number;
-  sample_from: string | null;
-  sample_to: string | null;
-  splits: Record<SplitMethod, SplitInfo>;
-  results: ValidationSetResult[];
-}
-
-export interface ForwardHorizon {
-  evaluated: number;
-  pending: number;
-  stats: Record<Bucket, BucketStats>;
-  spread: SpreadInterval;
-}
-
-export interface ForwardSummary {
-  records: number;
-  scored: number;
-  first_as_of: string | null;
-  last_as_of: string | null;
-  weights_used: Weights[];
-  horizons: Record<Horizon, ForwardHorizon>;
-}
-
-export interface BacktestResult {
-  tickers: string[];
-  missing: string[];
-  scored_samples: number;
-  skipped_samples: number;
-  sample_from: string | null;
-  sample_to: string | null;
-  results: WeightSetResult[];
-}
-
-export interface BacktestRun extends BacktestResult {
-  id: number;
-  run_at: string;
-}
-
 export interface RebalanceAction {
   ticker: string;
   action: "sell" | "buy" | "none";
@@ -454,13 +355,4 @@ export interface RecommendedLimit {
   recommended_pct: number | null;
   bars: number;
   reason: string | null;
-}
-
-/** A backtest report saved by app.history_cli (read-only). */
-export interface HistoryReport {
-  name: string;
-  created_at: string;
-  seed: number;
-  count: number;
-  result: BacktestResult;
 }

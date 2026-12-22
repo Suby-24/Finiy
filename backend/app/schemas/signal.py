@@ -82,7 +82,6 @@ class SellPrices(BaseModel):
 
 
 MAX_BACKTEST_TICKERS = 30
-MAX_WEIGHT_SETS = 4
 Horizon = Literal["4w", "13w"]
 Bucket = Literal["high", "mid", "low"]  # 70+, 50-70, under 50
 

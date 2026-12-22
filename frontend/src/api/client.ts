@@ -2,11 +2,6 @@ import type {
   ChartPeriod,
   ChartResponse,
   SignalResponse,
-  BacktestResult,
-  BacktestRun,
-  ForwardSummary,
-  ValidationRun,
-  Weights,
   ChatResponse,
   ChatStatus,
   ImportPreview,
@@ -22,7 +17,6 @@ import type {
   Report,
   Status,
   StoredBalance,
-  HistoryReport,
 } from "./types";
 
 /** Error body from the backend: {"error": {code, message, issues?}}. */
@@ -99,18 +93,5 @@ export const api = {
   refreshChart: (ticker: string) => request<{ job: Job }>("POST", `/api/chart/${encodeURIComponent(ticker)}/refresh`, {}),
   signal: (ticker: string) => request<SignalResponse>("GET", `/api/signal/${encodeURIComponent(ticker)}`),
   refreshManyBars: (tickers: string[]) => request<{ job: Job }>("POST", "/api/signal/bars/refresh", { tickers }),
-  backtest: (tickers: string[], alternatives: Weights[]) =>
-    request<{ id: number; result: BacktestResult }>("POST", "/api/signal/backtest", { tickers, alternatives }),
-  backtests: () => request<{ runs: BacktestRun[] }>("GET", "/api/signal/backtests"),
-  deleteBacktest: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/backtests/${id}`, {}),
-  validate: (tickers: string[], alternatives: Weights[]) =>
-    request<{ run: ValidationRun }>("POST", "/api/signal/validations", { tickers, alternatives }),
-  validations: () => request<{ runs: ValidationRun[] }>("GET", "/api/signal/validations"),
-  confirmValidation: (id: number, setIndex: number) =>
-    request<{ run: ValidationRun }>("POST", `/api/signal/validations/${id}/confirm`, { set_index: setIndex }),
-  deleteValidation: (id: number) => request<{ deleted: number }>("DELETE", `/api/signal/validations/${id}`, {}),
-  historyReports: () => request<{ reports: HistoryReport[]; skipped: number }>("GET", "/api/history/reports"),
-  historyValidations: () => request<{ runs: ValidationRun[] }>("GET", "/api/history/validations"),
-  forward: () => request<{ forward: ForwardSummary }>("GET", "/api/signal/forward"),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };

@@ -9,6 +9,7 @@ from app.providers.massive import ProviderError
 from app.schemas.balance import BalanceInput
 from app.services.balance_store import initialize_balance_db, save_balance
 from app.services.daily_bars import replace_bars
+from app.services.forward_record import forward_summary
 from app.services.limits_store import parse_limits, save_limits
 from app.services.market_cache import initialize_market_db, list_refresh_log, set_manual_price
 from tests.api_helpers import ApiClient
@@ -121,130 +122,27 @@ def test_bulk_bars_refresh_continues_after_a_failure(api) -> None:
     assert (entry["kind"], entry["succeeded"], entry["failed"]) == ("bars", ["XYZ", "SPY"], ["BAD"])
 
 
-def test_backtest_saves_lists_and_deletes(api) -> None:
-    _store(api, "XYZ", 420)
-    _store(api, "SPY", 420)
-    body = {
-        "tickers": ["XYZ", "NONE"],
-        "alternatives": [{"A1": 40, "A3": 40, "B1": 0, "B2": 0, "C1": 20}],
-    }
-    response = api.post("/api/signal/backtest", json=body)
-    assert response.status_code == 200, response.text
-    run = response.json()
-    assert run["result"]["missing"] == ["NONE"]
-    assert [r["weights"]["C1"] for r in run["result"]["results"]] == [70, 20]
-    assert set(run["result"]["results"][0]["spread"]) == {"4w", "13w"}  # in-sample interval
-    runs = api.get("/api/signal/backtests").json()["runs"]
-    assert [r["id"] for r in runs] == [run["id"]]
-    assert runs[0]["results"] == run["result"]["results"]
-    assert api.delete(f"/api/signal/backtests/{run['id']}", json={}).status_code == 200
-    assert api.get("/api/signal/backtests").json()["runs"] == []
-    assert api.delete(f"/api/signal/backtests/{run['id']}", json={}).status_code == 404
-
-
-def test_backtest_validation(api) -> None:
-    _store(api, "XYZ", 420)
-    response = api.post("/api/signal/backtest", json={"tickers": ["XYZ"]})
-    assert response.status_code == 400 and response.json()["error"]["code"] == "no_benchmark"
-    bad_weights = {
-        "tickers": ["XYZ"],
-        "alternatives": [{"A1": 50, "A3": 50, "B1": 50, "B2": 0, "C1": 0}],
-    }
-    assert api.post("/api/signal/backtest", json=bad_weights).status_code == 422
-    too_many = {"tickers": [f"T{i}" for i in range(31)]}
-    assert api.post("/api/signal/backtest", json=too_many).status_code == 422
-    four_alts = {
-        "tickers": ["XYZ"],
-        "alternatives": [{"A1": 20, "A3": 20, "B1": 20, "B2": 20, "C1": 20}] * 4,
-    }
-    assert api.post("/api/signal/backtest", json=four_alts).status_code == 422
-    assert api.post("/api/signal/backtest", json={"tickers": ["bad$"]}).status_code == 422
-
-
-def test_backtest_routes_need_local_origin_and_no_demo(api, tmp_path: Path) -> None:
-    response = api.post(
-        "/api/signal/backtest", json={"tickers": ["XYZ"]}, origin="https://evil.example"
-    )
-    assert response.status_code == 403
-    demo = ApiClient(tmp_path / "demo2", demo=True)
-    for response in (
-        demo.get("/api/signal/backtests"),
-        demo.post("/api/signal/backtest", json={"tickers": ["XYZ"]}),
-        demo.post("/api/signal/bars/refresh", json={"tickers": ["XYZ"]}),
-        demo.delete("/api/signal/backtests/1", json={}),
-    ):
-        assert response.status_code == 403 and response.json()["error"]["code"] == "demo_mode"
-
-
-def _validation_setup(api) -> list[str]:
-    names = [f"S{i:02d}" for i in range(10)]
-    for name in names:
-        _store(api, name, 420)
-    _store(api, "SPY", 420)
-    return names
-
-
-def test_validation_hides_confirm_results_until_one_set_is_confirmed(api) -> None:
-    names = _validation_setup(api)
-    alt = {"A1": 20, "A3": 20, "B1": 20, "B2": 20, "C1": 20}
-    response = api.post("/api/signal/validations", json={"tickers": names, "alternatives": [alt]})
-    assert response.status_code == 200, response.text
-    run = response.json()["run"]
-    assert run["confirmed_index"] is None and len(run["results"]) == 2
-    assert all(r["confirm"] is None for r in run["results"])
-    assert run["results"][0]["choose"]["tickers"]["spread"]["4w"]["verdict"]
-    assert len(run["splits"]["tickers"]["confirm_tickers"]) == 3
-
-    confirmed = api.post(f"/api/signal/validations/{run['id']}/confirm", json={"set_index": 1})
-    assert confirmed.status_code == 200, confirmed.text
-    body = confirmed.json()["run"]
-    assert body["confirmed_index"] == 1 and body["confirmed_at"]
-    assert body["results"][0]["confirm"] is None
-    assert set(body["results"][1]["confirm"]) == {"tickers", "time"}
-
-    again = api.post(f"/api/signal/validations/{run['id']}/confirm", json={"set_index": 0})
-    assert again.status_code == 409 and again.json()["error"]["code"] == "already_confirmed"
-    listed = api.get("/api/signal/validations").json()["runs"]
-    assert listed[0]["results"][0]["confirm"] is None and listed[0]["results"][1]["confirm"]
-    assert api.delete(f"/api/signal/validations/{run['id']}", json={}).status_code == 200
-    assert api.get("/api/signal/validations").json()["runs"] == []
-    assert api.delete(f"/api/signal/validations/{run['id']}", json={}).status_code == 404
-
-
-def test_validation_errors(api) -> None:
-    _store(api, "XYZ", 420)
-    response = api.post("/api/signal/validations", json={"tickers": ["XYZ"]})
-    assert response.status_code == 400 and response.json()["error"]["code"] == "no_benchmark"
-    _store(api, "SPY", 420)
-    run = api.post("/api/signal/validations", json={"tickers": ["XYZ"]}).json()["run"]
-    assert run["splits"]["tickers"]["reason"] == "too_few_tickers"
-    out_of_range = api.post(f"/api/signal/validations/{run['id']}/confirm", json={"set_index": 2})
-    assert out_of_range.status_code == 422
-    assert api.post("/api/signal/validations/999/confirm", json={"set_index": 0}).status_code == 404
-    assert api.post(f"/api/signal/validations/{run['id']}/confirm", json={}).status_code == 422
-
-
 def test_forward_record_after_bar_refresh(api) -> None:
-    assert api.get("/api/signal/forward").json()["forward"]["records"] == 0
     api.app.state.provider_factory = lambda: FakeBarProvider()
     response = api.post("/api/signal/bars/refresh", json={"tickers": ["SPY", "XYZ"]})
     api.app.state.jobs.wait(response.json()["job"]["id"])
-    forward = api.get("/api/signal/forward").json()["forward"]
-    assert (forward["records"], forward["scored"]) == (1, 1)
-    assert forward["horizons"]["13w"]["pending"] == 1  # no later bars yet
+    forward = forward_summary(api.settings.signal_db, api.settings.market_db)
+    assert (forward.records, forward.scored) == (1, 1)
+    assert forward.horizons["13w"].pending == 1  # no later bars yet
 
 
-def test_validation_and_forward_routes_need_local_origin_and_no_demo(api, tmp_path) -> None:
-    response = api.post(
-        "/api/signal/validations", json={"tickers": ["XYZ"]}, origin="https://evil.example"
-    )
+def test_bulk_refresh_needs_local_origin_and_no_demo(api, tmp_path: Path) -> None:
+    body = {"tickers": ["XYZ"]}
+    response = api.post("/api/signal/bars/refresh", json=body, origin="https://evil.example")
     assert response.status_code == 403
-    demo = ApiClient(tmp_path / "demo3", demo=True)
-    for response in (
-        demo.get("/api/signal/validations"),
-        demo.post("/api/signal/validations", json={"tickers": ["XYZ"]}),
-        demo.post("/api/signal/validations/1/confirm", json={"set_index": 0}),
-        demo.delete("/api/signal/validations/1", json={}),
-        demo.get("/api/signal/forward"),
-    ):
-        assert response.status_code == 403 and response.json()["error"]["code"] == "demo_mode"
+    demo = ApiClient(tmp_path / "demo2", demo=True)
+    response = demo.post("/api/signal/bars/refresh", json=body)
+    assert response.status_code == 403 and response.json()["error"]["code"] == "demo_mode"
+
+
+def test_development_results_have_no_routes(api) -> None:
+    """Backtests, validation and the forward record are command-line only (2026-12-22)."""
+    paths = set(api.app.openapi()["paths"])
+    assert "/api/signal/{ticker}" in paths and "/api/signal/bars/refresh" in paths
+    assert not [p for p in paths if "backtest" in p or "validation" in p or "history" in p]
+    assert "/api/signal/forward" not in paths

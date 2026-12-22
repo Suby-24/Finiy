@@ -197,7 +197,9 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
   const brk = data.support_break;
   return (
     <Card title="매수·매도 규칙 점수" extra={<span className="muted small">기준일 {s.as_of} · 사용자가 정한 규칙의 결과</span>}>
-      <Notice tone="warn">투자 권고가 아닙니다. 매수·매도는 직접 판단해서 하세요.</Notice>
+      <Notice tone="warn">
+        투자 권고가 아닙니다. 이 규칙은 과거 모의실험에서 SPY 보유보다 수익이 낮았습니다. 매수·매도는 직접 판단해서 하세요.
+      </Notice>
       <p>
         매수 점수{" "}
         {s.buy_score === null ? (

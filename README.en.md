@@ -23,7 +23,6 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
 | 📰 **Prices and news** | Look up prices and news for holdings |
 | 📈 **Stock analysis** | Check buy and sell signals with charts and rule scores |
-| 🔍 **Validation results** | See how the scores performed on about 20 years of past data |
 | 💬 **Chat** | Ask in plain language and the matching feature runs |
 
 Finiy only calculates and suggests; this is not investment advice. The user places all trades.

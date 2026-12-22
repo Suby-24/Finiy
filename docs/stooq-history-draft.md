@@ -43,13 +43,11 @@
 
 `backtest` 결과는 `data/private/history_reports/`에 JSON으로 남는다. 검증 실행은 `history.sqlite3` 안에 저장한다(화면의 검증 이력과 별개).
 
-## 3a. 화면 보기 (2026-12-13 사용자 승인)
+## 3a. 화면 삭제 (2026-12-22 사용자 결정)
 
-- 화면 "검증 결과"(`#/backtest`)는 보기만 한다. 실행·확정·삭제 버튼 없음.
-- `GET /api/history/reports`: `data/private/history_reports/` 안 이름이 `backtest-YYYYMMDDTHHMMSSZ-seedS-nN.json`인 파일만 읽어 최신순으로 돌려준다(경로는 응답에 없음). 읽을 수 없는 파일은 `skipped`로 센다.
-- `GET /api/history/validations`: `history.sqlite3`의 검증 실행. 확인용 결과는 `history_cli confirm` 뒤에만 보인다.
-- 표는 "70 이상 − 50 미만 차이 [95% 구간] 판정"만 보여 준다(사용자 승인). 구간별 평균·중앙값 등 자세한 수치는 명령줄 출력과 결과 파일에서 본다.
-- 데모 모드는 빈 목록. 이전 화면 실행(일봉 2년) 기록은 접힌 카드에서 보기·지우기만 한다.
+- 2026-12-13에 만든 보기 전용 화면 "검증 결과"와 `/api/history/*`를 없앴다. 개발·연구용이라 서비스 이용에 필요하지 않기 때문이다.
+- 결과는 명령줄 출력과 `data/private/history_reports/` 파일로 본다. 저장된 결과는 지우지 않았다.
+- 전진 기록은 `../.venv/bin/python -m app.history_cli forward`로 본다.
 
 ## 4. 한계
 

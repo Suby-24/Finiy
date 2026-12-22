@@ -5,7 +5,11 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 
+from app import history_cli
+from app.config import load_settings
+from app.services.daily_bars import replace_bars
 from app.services.forward_record import build_record, summarize
+from app.services.market_cache import initialize_market_db
 from app.services.signal_score import DEFAULT_WEIGHTS
 from app.services.signal_store import initialize_signal_db, iso_week, load_forward, save_forward
 from tests.test_signal_score import make_bars, wave
@@ -56,3 +60,24 @@ def test_summarize_evaluates_only_finished_horizons() -> None:
     assert four.stats["high"].mean == expected.quantize(D("0.01"))
     assert four.spread.verdict == "few_samples"
     assert [w.as_dict() for w in summary.weights_used] == [DEFAULT_WEIGHTS]
+
+
+def test_cli_forward_shows_evaluated_and_pending(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("FINIY_DATA_DIR", str(tmp_path / "private"))
+    monkeypatch.delenv("FINIY_DEMO", raising=False)
+    assert history_cli.main(["forward"]) == 0
+    assert "No forward records yet" in capsys.readouterr().out
+
+    cfg = load_settings()
+    initialize_market_db(cfg.market_db)
+    initialize_signal_db(cfg.signal_db)
+    bars, spy = make_bars("AAA", wave(306)), make_bars("SPY", wave(306))
+    for ticker, rows in (("AAA", bars), ("SPY", spy)):
+        replace_bars(
+            cfg.market_db, ticker, rows, rows[0].bar_date, rows[-1].bar_date, datetime.now(UTC)
+        )
+    save_forward(cfg.signal_db, build_record(bars[:276], spy[:276], datetime.now(UTC)))
+    assert history_cli.main(["forward"]) == 0
+    out = capsys.readouterr().out
+    assert "Records 1 (scored 1)" in out and "Weights 0/0/0/30/70" in out
+    assert "4w: evaluated 1, pending 0" in out and "13w: evaluated 0, pending 1" in out

@@ -1,10 +1,11 @@
-"""Command-line backtests on long Stooq daily history (no network, no HTTP API).
+"""Command-line backtests on long Stooq daily history and the forward record (no network).
 
 Run from backend/:  ../.venv/bin/python -m app.history_cli --help
 1. scan ZIP          read the downloaded Stooq US daily zip once and list liquid tickers
 2. backtest          score buckets on a random liquid sample (all results shown)
 3. validate          split validation; confirm-side results stay hidden until `confirm`
 4. confirm RUN SET   reveal the confirm side of one weight set (once per run)
+5. forward           show the forward record of the live scores (signal.sqlite3)
 Results are rules applied to past prices, not investment advice. Stooq data is personal-use
 only: the database and reports stay in data/private and are never committed.
 """
@@ -19,6 +20,7 @@ from pathlib import Path
 from app.config import load_settings
 from app.schemas.signal import BacktestResult, SignalWeights
 from app.services.backtest_validation import run_validation
+from app.services.forward_record import forward_summary
 from app.services.signal_backtest import collect_samples, evaluate
 from app.services.signal_score import DEFAULT_WEIGHTS, VARIABLES
 from app.services.signal_store import (
@@ -200,6 +202,28 @@ def cmd_confirm(args) -> int:
     return 0
 
 
+def cmd_forward(_args) -> int:
+    """Forward record of the live scores: recorded on each bar refresh, judged 4 / 13 weeks on."""
+    cfg = load_settings()
+    summary = forward_summary(cfg.signal_db, cfg.market_db).model_dump(mode="json")
+    if not summary["records"]:
+        print("No forward records yet; they are added when daily bars are refreshed in the app.")
+        return 0
+    print(
+        f"Records {summary['records']} (scored {summary['scored']}), "
+        f"{summary['first_as_of']}..{summary['last_as_of']}"
+    )
+    for weights in summary["weights_used"]:
+        print(f"Weights {_weights_text(SignalWeights(**weights))}")
+    for horizon, h in summary["horizons"].items():
+        print(f"  {horizon}: evaluated {h['evaluated']}, pending {h['pending']}")
+        if h["evaluated"]:
+            _print_side(
+                "forward", {"stats": {horizon: h["stats"]}, "spread": {horizon: h["spread"]}}
+            )
+    return 0
+
+
 def _save_report(kind: str, args, data: dict) -> None:
     cfg = load_settings()
     folder = cfg.data_dir / REPORT_FOLDER
@@ -242,6 +266,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run", type=int)
     p.add_argument("set", type=int)
     p.set_defaults(func=cmd_confirm)
+
+    sub.add_parser("forward", help="Show the forward record of the live scores").set_defaults(
+        func=cmd_forward
+    )
     return parser
 
 
