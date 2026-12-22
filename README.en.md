@@ -14,25 +14,22 @@ Finiy started from the idea of an assistant that connects these steps. The goal 
 
 While building a tool I use myself, I am also exploring which functions an AI should choose and run, and how to verify the results and explain them to the user.
 
-## What has been built so far
+## Finiy features
 
-Finiy currently has **core features for organizing and valuing assets, a local interface connected to them, and a minimal assistant that picks features through chat**.
+| Feature | What it does |
+|---|---|
+| 📊 **Asset dashboard** | See value, gain/loss, and weights at a glance |
+| ✏️ **Balance management** | Import from CSV and review changes before saving |
+| ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
+| 📰 **Prices and news** | Look up prices and news for holdings |
+| 📈 **Stock analysis** | Check buy and sell signals with charts and rule scores |
+| 🔍 **Validation results** | See how the scores performed on about 20 years of past data |
+| 💬 **Chat** | Ask in plain language and the matching feature runs |
 
-- Save and view holdings, quantities, average cost, and cash
-- Review changes before assets are replaced, whether from a file import or direct edits on screen
-- Calculate market value, unrealized gain/loss, return, and asset weights including cash
-- Check concentration in single holdings and user-defined weight limits
-- View manually entered prices, change from the previous price, and saved news
-- Confirm and back up before asset or limit changes, and keep existing data intact on errors
-- Pick the right feature for a chat request and show results as local cards (the free Gemini tier only selects tools; asset figures are never sent)
-- Fetch prices and news from an external provider (Massive free tier)
-- Stock analysis: from daily bars, period returns, distance from the 50/200-day moving averages, and support/resistance from swing points and volume profile, with a simple closing-price chart (past statistics, not buy/sell advice; the live daily-bar call was verified on 2026-12-03)
-- Buy/sell rule scores: buy and sell scores and verdicts from user-defined variables (position in the 52-week range, distance from the 200-day average, 12-month return vs. SPY, volume decline, closeness to support) and weights, with the reason for each variable; for holdings, the sell verdict is a support-break warning (a close in the last 5 trading days below the nearest support seen the day before; the sell score is shown for reference only) and sell-side prices (the price where the sell score reaches 70, nearest resistance, 52-week high, support to re-check below) (rule results, not investment advice; the user places all trades)
-- Weight adjustment plan: whole-share sell and buy quantities to meet weight caps and user-set target weights (±2 percentage-point band), saving targets (preview and confirm), and volatility-based recommended caps (calculation only; the user places all trades)
-- Results page (view only): the forward record, long-history backtests and validations made on the command line, and older screen runs. Runs and confirmations happen only on the command line
-- Score backtest (command line `app.history_cli`; no run buttons on screen since 2026-12-13, the older screen-run API remains): recompute past weekly buy scores, compare 4- and 13-week excess returns over SPY by score bucket across weight sets, and save the results locally (reference only, with two years of daily bars). Includes split validation (choose and confirm data; confirm results are shown only after a weight set is confirmed), 95% intervals that resample both tickers and periods, and a forward record that compares weekly scores with later results. A command-line tool (`app.history_cli`) runs about 20 years of backtests and validation on a Stooq US daily bundle the user downloads (data stays local)
+Finiy only calculates and suggests; this is not investment advice. The user places all trades.
+The chat AI (Gemini) only selects features, and asset data is never sent to it.
 
-Live calls to Gemini and Massive were verified with synthetic examples on 2026-11-28. Real-world use with actual assets is still to be checked.
+Detailed calculation rules are in [buy/sell scores](docs/signal-score-draft.md), [weight adjustment](docs/rebalance-draft.md), and [backtest validation](docs/backtest-validation-draft.md) (written in Korean).
 
 ### Local interface
 
@@ -44,7 +41,7 @@ The asset overview, balance entry, prices and news, and chat screens are connect
 
 ## Next goals
 
-The basic flow of a minimal finance assistant is in place. Next, I plan to try it with real assets and refine the following experience.
+The basic flow of a minimal finance assistant is in place. Saving a real balance and refreshing prices and news have been checked; the chat report with real assets is still to be checked. While checking it, I plan to refine the following experience.
 
 - Request asset valuations and portfolio checks through chat
 - See which features ran and the basis for each calculation
