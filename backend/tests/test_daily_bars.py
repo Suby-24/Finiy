@@ -50,7 +50,7 @@ class FakeBars:
         return self.bars
 
 
-def test_custom_bars_request_and_parse_sorted_by_eastern_date() -> None:
+def test_custom_bars_request_and_parse_sorted_by_date() -> None:
     massive, http = client([(200, BARS_PAYLOAD)])
     bars = massive.daily_bars("aapl", date(2024, 12, 1), date(2026, 12, 1))
     url, headers = http.calls[0]
@@ -155,3 +155,29 @@ def test_refresh_failure_or_empty_keeps_stored_bars(market_db: Path) -> None:
         with pytest.raises(ProviderError):
             refresh_bars(market_db, "AAPL", provider, now, force=True)
     assert [b.close for b in load_bars(market_db, "AAPL")] == [D(5)]
+
+
+@pytest.mark.parametrize(
+    ("stamp", "day"),
+    [
+        (datetime(2026, 10, 30, 4, tzinfo=UTC), date(2026, 10, 30)),  # midnight ET, summer time
+        (datetime(2026, 12, 4, 5, tzinfo=UTC), date(2026, 12, 4)),  # midnight ET, winter time
+        (datetime(2026, 12, 7, 2, tzinfo=UTC), date(2026, 12, 7)),  # since 2026-12-07: 21:00 ET
+    ],
+)
+def test_bar_and_price_dates_are_the_utc_date(stamp: datetime, day: date) -> None:
+    t = int(stamp.timestamp() * 1000)
+    raw = {"o": 10, "h": 12, "l": 9, "c": 11, "v": 1, "t": t}
+    massive, _ = client([(200, {"results": [raw]}), (200, {"results": [{"T": "AAPL", **raw}]})])
+    assert massive.daily_bars("AAPL", day, day)[0].bar_date == day
+    assert massive.previous_close("AAPL").price_date == day
+
+
+def test_weekend_bar_date_is_rejected() -> None:
+    t = int(datetime(2026, 12, 6, 2, tzinfo=UTC).timestamp() * 1000)  # Sunday
+    raw = {"T": "AAPL", "o": 10, "h": 12, "l": 9, "c": 11, "v": 1, "t": t}
+    massive, _ = client([(200, {"results": [raw]})] * 2)
+    with pytest.raises(ProviderError, match="weekend"):
+        massive.daily_bars("AAPL", date(2026, 12, 1), date(2026, 12, 7))
+    with pytest.raises(ProviderError, match="weekend"):
+        massive.previous_close("AAPL")

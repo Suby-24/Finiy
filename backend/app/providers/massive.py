@@ -18,7 +18,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from zoneinfo import ZoneInfo
 
 from app.schemas.chart import DailyBar
 from app.schemas.market import NewsItem, PriceQuote
@@ -27,7 +26,6 @@ from app.services.tickers import normalize_ticker
 BASE_URL = "https://api.massive.com"
 API_KEY_ENV = "MASSIVE_API_KEY"
 FREE_PLAN_MIN_INTERVAL_SECONDS = 12.5  # 5 requests per minute, with a small margin
-_EASTERN = ZoneInfo("America/New_York")
 
 
 class ProviderError(RuntimeError):
@@ -122,8 +120,7 @@ class MassiveClient:
             raise ProviderError(f"Price payload for {ticker} lacks close/timestamp") from None
         if not close.is_finite() or close <= 0:
             raise ProviderError(f"Invalid close price for {ticker}")
-        # Daily bar "t" falls on the trading day in US/Eastern (live: 04:00 ET, 2026-11-28 check).
-        trading_day = datetime.fromtimestamp(bar_start_ms / 1000, UTC).astimezone(_EASTERN).date()
+        trading_day = _trading_day(bar_start_ms, ticker)
         return PriceQuote(
             ticker=ticker,
             price=close,
@@ -184,6 +181,19 @@ class MassiveClient:
         return items
 
 
+def _trading_day(start_ms: int, ticker: str) -> date:
+    """Trading day of a daily bar: the UTC date of its "t" (user decision 2026-12-22).
+
+    Live SPY bars were stamped 04:00 or 05:00 UTC (midnight US/Eastern) through 2026-12-04 and
+    02:00 UTC from 2026-12-07, which is the evening before in US/Eastern. The UTC date is the
+    trading day in all three cases. A weekend date means the stamp changed again: reject it.
+    """
+    day = datetime.fromtimestamp(start_ms / 1000, UTC).date()
+    if day.weekday() >= 5:
+        raise ProviderError(f"Daily bar for {ticker} is dated on a weekend ({day})")
+    return day
+
+
 def _parse_bar(raw: object, ticker: str) -> DailyBar:
     """Reject the whole response on a malformed bar, so indicators never use partial data."""
     if not isinstance(raw, dict):
@@ -196,7 +206,7 @@ def _parse_bar(raw: object, ticker: str) -> DailyBar:
         raise ProviderError(f"Daily bar for {ticker} lacks OHLCV/timestamp") from None
     if not all(value.is_finite() for value in values.values()):
         raise ProviderError(f"Invalid daily bar values for {ticker}")
-    trading_day = datetime.fromtimestamp(start_ms / 1000, UTC).astimezone(_EASTERN).date()
+    trading_day = _trading_day(start_ms, ticker)
     try:
         return DailyBar(
             ticker=ticker,
