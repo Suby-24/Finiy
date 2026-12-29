@@ -21,7 +21,15 @@ ExitReason = Literal[
     "open_at_end",
 ]
 ExitRule = Literal[
-    "sell_review", "support_break", "support_sma50", "trailing", "spike", "overheat", "hold"
+    "atr_stop",
+    "atr_trend",
+    "sell_review",
+    "support_break",
+    "support_sma50",
+    "trailing",
+    "spike",
+    "overheat",
+    "hold",
 ]
 Picker = Literal["rule", "random"]
 
@@ -29,6 +37,8 @@ Picker = Literal["rule", "random"]
 class SimConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    entry_rule: Literal["original", "near", "pullback"] = "original"
+    atr_multiple: Literal[1, 1.5, 2] = 1.5
     picker: Picker = "rule"
     # sell_review: daily sell score 70+; support_break: close below the support seen at the
     # signal; support_sma50: support stop until a close >= entry x (1 + arm_pct%), then sell on

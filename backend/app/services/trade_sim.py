@@ -59,7 +59,9 @@ class Signal:
     ticker: str
     buy_score: Decimal
     candidate: bool  # buy_candidate and not sell_review the same day
-    support: Decimal | None = None  # C1 support price at the signal
+    support: Decimal | None = None
+    near_score: Decimal | None = None
+    above_sma200: bool = False
 
 
 @dataclass
@@ -101,12 +103,22 @@ class Market:
                 if s.buy_score is None:
                     continue
                 review = s.sell_score is not None and s.sell_score >= SELL_REVIEW_AT
+                near = None
+                above = False
+                if s.support_price is not None and not s.new_low and not review:
+                    distance = (s.close - s.support_price) / s.close
+                    if 0 <= distance <= Decimal("0.03"):
+                        near = (1 - distance) * _HUNDRED
+                        average = sma(window[-SMA_WINDOW:], SMA_WINDOW)
+                        above = average is not None and s.close > average
                 self.signals.setdefault(window[-1].bar_date, []).append(
                     Signal(
                         ticker,
                         s.buy_score,
                         s.buy_verdict == "buy_candidate" and not review,
                         s.support_price,
+                        near,
+                        above,
                     )
                 )
         start = min(self.signals) if self.signals else None
@@ -240,6 +252,25 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
                 close_position(ticker, day, pos.last_close, "data_end")
             elif ticker in pending_sells:
                 continue
+            elif config.exit_rule in ("atr_stop", "atr_trend"):
+                trend = config.exit_rule == "atr_trend"
+                if trend and pos.last_close >= pos.entry_price * arm:
+                    pos.armed = True
+                expired = (
+                    config.max_hold_days is not None
+                    and (day - pos.entry_date).days >= config.max_hold_days
+                )
+                average = market.sma(ticker, i, 50) if expired or pos.armed else None
+                extend = pos.last_close > pos.entry_price and (
+                    average is not None and pos.last_close >= average
+                )
+                if expired and not extend:
+                    pending_sells[ticker] = "max_hold"
+                elif pos.armed:
+                    if average is not None and pos.last_close < average:
+                        pending_sells[ticker] = "trend_break"
+                elif pos.support is not None and pos.last_close < pos.support:
+                    pending_sells[ticker] = "support_break"
             elif (
                 config.max_hold_days is not None
                 and (day - pos.entry_date).days >= config.max_hold_days
@@ -292,6 +323,12 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             continue
         if config.market_filter and market.spy_below.get(day, False):
             continue
+        if config.entry_rule != "original":
+            signals = [
+                Signal(s.ticker, s.near_score, True, s.support)
+                for s in signals
+                if s.near_score is not None and (config.entry_rule == "near" or s.above_sma200)
+            ]
         rule = sorted(
             (s for s in signals if s.candidate and s.ticker not in positions),
             key=lambda s: (-s.buy_score, s.ticker),
@@ -303,11 +340,22 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             picks = rule
         free = config.slots - (len(positions) - len(pending_sells))
         slot_amount = equity / config.slots
-        pending_buys = [(s.ticker, day, slot_amount, s.support) for s in picks[: max(free, 0)]]
+        for signal in picks:
+            if len(pending_buys) >= free:
+                break
+            stop = signal.support
+            if config.exit_rule in ("atr_stop", "atr_trend"):
+                atr = market.atr14(signal.ticker, market.index[signal.ticker][day])
+                if stop is None or atr is None:
+                    continue
+                stop -= Decimal(str(config.atr_multiple)) * atr
+            pending_buys.append((signal.ticker, day, slot_amount, stop))
 
     if last_day is not None:
         for ticker in list(positions):
             close_position(ticker, last_day, positions[ticker].last_close, "open_at_end")
+        # Match final equity after liquidation costs without adding a trading day.
+        curve[-1] = (last_day, cash)
     return _result(market, config, cash, curve, exposure, trades)
 
 

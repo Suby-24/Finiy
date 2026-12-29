@@ -190,11 +190,33 @@ function rawText(v: VariableScore): string {
   return v.key === "B1" ? `${pct(v.raw).replace("%", "%p")}` : pct(v.raw);
 }
 
+function TechnicalSummary({ value }: { value: SignalResponse["technical"] }) {
+  const price = (v: number | null) => v === null ? "—" : formatUsd(v);
+  const trends = { up: "고점·저점 상승", down: "고점·저점 하락", mixed: "혼재 또는 보합" };
+  return (
+    <section aria-label="기술적 분석">
+      <h3>기술적 분석</h3>
+      <table className="table">
+        <tbody>
+          <tr><th>예상 손익비</th><td>{value.ratio === null ? "산출 불가" : value.ratio.toFixed(2) + "배"}</td></tr>
+          <tr><th>가장 가까운 저항선</th><td>{price(value.resistance)}</td></tr>
+          <tr><th>지지선 − 1 ATR</th><td>{price(value.stop)} <span className="muted small">· 14일 ATR {price(value.atr)}</span></td></tr>
+          <tr><th>종가의 전일 고가 돌파</th><td>{value.breakout === null ? "데이터 부족" : value.breakout ? "돌파" : "미돌파"}</td></tr>
+          <tr><th>최근 스윙 추세</th><td>{value.trend ? trends[value.trend] : "확정 고점·저점 부족"}</td></tr>
+          <tr><th>SPY 대비 63거래일 수익률</th><td>{value.relative === null ? "비교 일봉 부족" : value.relative.toFixed(2) + "%p"}</td></tr>
+        </tbody>
+      </table>
+      <p className="muted small">손익비는 종가에서 저항선까지의 거리와 손절 기준까지의 거리의 비율입니다. 실제 체결가와 손익은 달라질 수 있습니다. 위 지표는 매수 점수에 반영되지 않습니다.</p>
+    </section>
+  );
+}
+
 function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () => void }) {
   const s = data.signal;
   const spyMissing = s.variables.some((v) => v.reason && SPY_REASONS.includes(v.reason));
   const limit = data.weight_limit;
   const brk = data.support_break;
+  const strength = data.support_strength;
   return (
     <Card title="매수·매도 규칙 점수" extra={<span className="muted small">기준일 {s.as_of} · 사용자가 정한 규칙의 결과</span>}>
       <Notice tone="warn">
@@ -273,6 +295,18 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
         </tbody>
       </table>
       {s.benchmark_as_of && <p className="muted small">SPY 기준일 {s.benchmark_as_of}</p>}
+      {s.support_price && (strength ? (
+        <details>
+          <summary>지지선 신뢰도 {strength.score} / 100 · {strength.contacts}회 중 {strength.wins}회 반등
+            {strength.contacts < 3 ? " · 관찰 이력 적음" : ""}
+          </summary>
+          <p>지지선 {formatUsd(n(s.support_price))} · 성공률 {strength.scores.rate.toFixed(1)}% ·
+            반등폭 중앙값 {strength.median_atr} ATR · {strength.age === null ? "반등 성공 이력 없음" : `마지막 반등 ${strength.age}거래일 전`}</p>
+          <p className="muted small">횟수 {strength.scores.count}점 · 성공률 {strength.scores.rate.toFixed(1)}점 · 강도 {strength.scores.strength.toFixed(1)}점 · 최근성 {strength.scores.recent.toFixed(1)}점</p>
+          <p className="muted small">최근 252거래일 내 유사 가격대에서 접촉 후 10거래일 안에 1 ATR 반등한 기록을 평가합니다. 네 점수의 평균은 참고용입니다. 실제 반등 확률을 뜻하지 않으며 매수 점수에는 반영하지 않습니다.</p>
+        </details>
+      ) : <p className="muted small">지지선 신뢰도 · 평가가 끝난 접촉 이력이 없습니다.</p>)}
+      <TechnicalSummary value={data.technical} />
       {data.sell_prices && <SellPriceTable prices={data.sell_prices} />}
     </Card>
   );

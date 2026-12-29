@@ -83,6 +83,15 @@ def test_costs_on_both_sides() -> None:
     assert r.final_equity == D("99900.05")
 
 
+def test_final_liquidation_cost_in_portfolio_returns() -> None:
+    m = market({"AAA": flat("AAA", 5)}, 5, {0: [Signal("AAA", D("80"), True)]})
+    r = simulate(m, cfg(slots=1, cost_pct=D("0.1")))
+    assert r.final_equity == D("99800.10")
+    assert r.whole.total_return_pct == D("-0.20")
+    assert r.yearly[2024][0] == D("-0.20")
+    assert r.periods[-1].total_return_pct == D("-0.20")
+
+
 def test_slots_rank_by_score_then_ticker_and_skip_non_candidates() -> None:
     data = {t: flat(t, 4) for t in ("AAA", "BBB", "CCC", "DDD")}
     sigs = [
@@ -271,3 +280,33 @@ def test_spike_and_overheat_defaults() -> None:
         D(15),
         D("2.5"),
     )
+
+
+@pytest.mark.parametrize("multiple,exit_index", [(1, 3), (1.5, 4), (2, 5)])
+def test_atr_stop_uses_signal_day_range(multiple, exit_index):
+    prices = [("100", str(x)) for x in (100, 100, 95, 94, 93, 92, 91)]
+    m = market({"A": bars("A", prices)}, 7, {0: [Signal("A", D(80), True, D(98))]})
+    m.atr14 = lambda t, i: D(2) if i == 0 else D(10)
+    (trade,) = simulate(m, cfg(exit_rule="atr_stop", atr_multiple=multiple)).trades
+    assert trade.reason == "support_break" and trade.exit_date == days(7)[exit_index]
+
+
+def test_atr_trend_extends_profitable_trade_then_exits():
+    prices = [("100", str(x)) for x in (100, 110, 108, 104, 103, 102)]
+    m = market({"A": bars("A", prices)}, 6, {0: [Signal("A", D(80), True, D(98))]})
+    m.atr14 = lambda t, i: D(2)
+    m.sma = lambda t, i, w: D(105)
+    (trade,) = simulate(m, cfg(exit_rule="atr_trend", max_hold_days=1)).trades
+    assert trade.exit_date == days(6)[4]
+    (trade,) = simulate(m, cfg(exit_rule="atr_trend")).trades
+    assert trade.reason == "trend_break" and trade.exit_date == days(6)[4]
+
+
+def test_pullback_requires_uptrend_even_when_other_candidate_is_closer():
+    signals = [
+        Signal("A", D(60), False, D(99), D(99), False),
+        Signal("B", D(50), False, D(98), D(98), True),
+    ]
+    m = market({t: flat(t, 5) for t in "AB"}, 5, {0: signals})
+    assert simulate(m, cfg(entry_rule="near", slots=1)).trades[0].ticker == "A"
+    assert simulate(m, cfg(entry_rule="pullback", slots=1)).trades[0].ticker == "B"

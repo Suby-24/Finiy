@@ -7,6 +7,7 @@ validation and the forward record are viewed with app.history_cli, not here (use
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +24,8 @@ from app.services.market_cache import add_refresh_log, initialize_market_db
 from app.services.overview import report_payload
 from app.services.sell_price import recent_support_break, sell_prices
 from app.services.signal_score import score_signal
+from app.services.support_strength import history, summarize
+from app.services.technical import diagnostics
 from app.services.tickers import normalize_ticker
 
 router = APIRouter(prefix="/api")
@@ -118,6 +121,15 @@ def signal(ticker: str, cfg: Settings = Depends(settings)) -> dict:
         result = result.model_copy(update={"sell_score": None, "sell_verdict": None})
     return {
         "signal": result.model_dump(mode="json"),
+        "support_strength": summarize(history(bars), len(bars) - 1, result.support_price)
+        if result.support_price is not None
+        else None,
+        "technical": {
+            k: float(v) if isinstance(v, Decimal) else v
+            for k, v in diagnostics(
+                bars, {b.bar_date: b.close for b in benchmark}, result.support_price
+            ).items()
+        },
         "held": held,
         "sell_prices": prices,
         "support_break": support_break,

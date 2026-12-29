@@ -146,3 +146,19 @@ def test_development_results_have_no_routes(api) -> None:
     assert "/api/signal/{ticker}" in paths and "/api/signal/bars/refresh" in paths
     assert not [p for p in paths if "backtest" in p or "validation" in p or "history" in p]
     assert "/api/signal/forward" not in paths
+
+
+def test_signal_support_history(api):
+    _store(api, "AAPL")
+    data = api.get("/api/signal/AAPL").json()["support_strength"]
+    assert data["contacts"] == data["wins"] == 5
+    assert data["age"] == 44 and data["median_atr"] == 5.5
+
+
+def test_technical_response_with_matching_benchmark(api):
+    _store(api, "AAPL")
+    _store(api, "SPY")
+    result = api.get("/api/signal/AAPL").json()["technical"]
+    assert result["relative"] == 0
+    assert result["stop"] == 87 and result["resistance"] == 111
+    assert result["trend"] == "mixed"
