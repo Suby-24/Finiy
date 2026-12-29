@@ -1,19 +1,29 @@
 """Current holdings and cash; prices and valuation results are not stored."""
 
 from datetime import date
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-from app.schemas.portfolio import DecimalInput
+from app.schemas.portfolio import DecimalInput, check_decimal_size
+
+BalanceDecimal = Annotated[DecimalInput, AfterValidator(check_decimal_size)]
 
 
 class BalanceHolding(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ticker: str = Field(min_length=1)
-    quantity: DecimalInput = Field(gt=0)
-    average_cost: DecimalInput = Field(ge=0)
+    quantity: BalanceDecimal = Field(gt=0)
+    average_cost: BalanceDecimal = Field(ge=0)
 
     @field_validator("ticker", mode="before")
     @classmethod
@@ -26,7 +36,7 @@ class BalanceInput(BaseModel):
 
     currency: Literal["USD"]
     balance_date: date
-    cash: DecimalInput = Field(ge=0)
+    cash: BalanceDecimal = Field(ge=0)
     holdings: list[BalanceHolding]
 
     @field_validator("balance_date", mode="before")

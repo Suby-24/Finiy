@@ -151,3 +151,32 @@ def test_zero_share_buys_explain_why() -> None:
         valuation("50", ("AAA", "5", "100"), ("BBB", "1", "100")), None, {}, {"BBB": D(30)}
     )
     assert by_ticker(short)["BBB"].reason == "cash_short"
+
+
+def _reason(v, limit, targets):
+    a = by_ticker(plan_rebalance(v, limit, {}, targets))["AAA"]
+    return a.action, a.quantity, a.weight_after, a.reason
+
+
+def test_fractional_shares_over_the_cap_say_so() -> None:
+    half = valuation("50", ("AAA", "0.5", "100"))  # 50% with a 20% cap
+    assert _reason(half, D(20), {}) == ("none", 0, D("50.00"), "limit_fraction")
+    assert _reason(half, D(20), {"AAA": D(10)}) == ("none", 0, D("50.00"), "limit_fraction")
+    # One whole share is sold, but the rest is still 25%.
+    more = valuation("50", ("AAA", "1.5", "100"))
+    assert _reason(more, D(20), {}) == ("sell", 1, D("25.00"), "limit_fraction")
+    whole = valuation("50", ("AAA", "2", "100"))
+    assert _reason(whole, D(20), {}) == ("sell", 2, D("0.00"), "limit")
+
+
+def test_fractional_shares_over_the_target_say_so() -> None:
+    # Total 180, target 1%: 0.78 shares round to 1, and no whole share is held.
+    v = valuation("100", ("AAA", "0.8", "100"))
+    assert _reason(v, None, {"AAA": D(1)}) == ("none", 0, D("44.44"), "target_fraction")
+    v = valuation("100", ("AAA", "1.8", "100"))
+    assert _reason(v, None, {"AAA": D(1)}) == ("sell", 1, D("28.57"), "target_fraction")
+
+
+def test_target_sell_rounded_to_zero_is_under_one_share() -> None:
+    v = valuation("9000", ("AAA", "1", "1000"))  # 10% vs 6%: 0.4 shares
+    assert _reason(v, None, {"AAA": D(6)}) == ("none", 0, D("10.00"), "under_one_share")

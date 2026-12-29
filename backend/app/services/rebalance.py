@@ -11,7 +11,9 @@ Rules (docs/rebalance-draft.md; user choices 2026-12-11, details approved 2026-1
   If wanted buys exceed it, each is scaled by the same ratio.
   Shares are floored, then cut one at a time while the result would break the limit.
   A wanted buy that ends at 0 shares says why: cash_short or under_one_share.
-- Sells never exceed the whole shares held. No fees or taxes.
+- Sells never exceed the whole shares held. When the needed sell does, the reason is
+  limit_fraction or target_fraction. A target sell that rounds to 0 is under_one_share.
+- No fees or taxes.
 Money 2 decimals, weights 2 decimals, ROUND_HALF_UP.
 """
 
@@ -47,7 +49,7 @@ def plan_rebalance(
     used_targets = {t: v for t, v in targets.items() if t in held}
     rows = []
     with localcontext() as context:
-        context.prec = 60
+        context.prec = 100  # covers the largest stored quantity x price
         weight = {
             p.ticker: (p.market_value / total * _HUNDRED if total else Decimal(0))
             for p in valuation.positions
@@ -65,10 +67,11 @@ def plan_rebalance(
             eff = min(target, limit) if target is not None and limit is not None else target
             effective[p.ticker] = eff
             whole = _shares(p.quantity, ROUND_FLOOR)
+            limit_qty = 0
             qty, reason = 0, "no_target" if eff is None else "within_band"
             if limit is not None and weight[p.ticker] > limit and total:
                 qty = _shares((p.market_value - limit * total / _HUNDRED) / p.price, ROUND_CEILING)
-                reason = "limit"
+                limit_qty, reason = qty, "limit"
             if eff is not None and total:
                 gap = weight[p.ticker] - eff
                 if gap > band:
@@ -77,9 +80,15 @@ def plan_rebalance(
                     )
                     if wanted > qty:
                         qty, reason = wanted, "target"
+                    elif qty == 0:
+                        reason = "under_one_share"
                 elif gap < -band and reason != "limit":
                     wishes[p.ticker] = eff * total / _HUNDRED - p.market_value
                     reason = "target"
+            if limit_qty > whole:
+                reason = "limit_fraction"
+            elif qty > whole:
+                reason = "target_fraction"
             sell_qty[p.ticker] = min(max(qty, 0), whole)
             reasons[p.ticker] = reason
         sells = sum((_q(sell_qty[p.ticker] * p.price) for p in valuation.positions), Decimal(0))
@@ -131,8 +140,6 @@ def plan_rebalance(
             reason = reasons[p.ticker]
             if action == "none" and p.ticker in wishes:
                 reason = "cash_short" if scale < 1 else "under_one_share"
-            elif action == "none" and reason in ("limit", "target"):
-                reason = "within_band" if effective[p.ticker] is not None else "no_target"
             value_after = p.market_value + (bought - sold) * p.price
             rows.append(
                 RebalanceAction(
@@ -149,20 +156,20 @@ def plan_rebalance(
                 )
             )
         scale_pct = None if scale == 1 or not wishes else _q(scale * _HUNDRED)
-    return RebalancePlan(
-        status="ok",
-        as_of=valuation.as_of,
-        total_value=total,
-        cash_before=valuation.cash,
-        cash_after=_q(valuation.cash + sells - buys),
-        target_cash=target_cash,
-        sell_total=_q(sells),
-        buy_total=_q(buys),
-        buy_scale_pct=scale_pct,
-        band_pct=band,
-        actions=rows,
-        warnings=warnings,
-    )
+        return RebalancePlan(
+            status="ok",
+            as_of=valuation.as_of,
+            total_value=total,
+            cash_before=valuation.cash,
+            cash_after=_q(valuation.cash + sells - buys),
+            target_cash=target_cash,
+            sell_total=_q(sells),
+            buy_total=_q(buys),
+            buy_scale_pct=scale_pct,
+            band_pct=band,
+            actions=rows,
+            warnings=warnings,
+        )
 
 
 def empty_plan(status: str) -> RebalancePlan:

@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from app.schemas.market import NewsItem, PriceQuote
+from app.schemas.portfolio import check_decimal_size
 from app.services.tickers import normalize_ticker
 
 _SCHEMA = (
@@ -110,6 +111,7 @@ def set_manual_price(db_path: Path, ticker: str, price: str, price_date: str) ->
         raise ValueError("Price must be a decimal string") from error
     if not value.is_finite() or value <= 0:
         raise ValueError("Price must be a positive finite number")
+    check_decimal_size(value)
     quote = PriceQuote(
         ticker=normalize_ticker(ticker),
         price=value,

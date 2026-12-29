@@ -50,7 +50,8 @@
 
 ### 3.4 결과
 
-- 종목별: 동작(매도·매수·없음), 수량, 가격, 금액, 비중 전·후, 목표, 상한, 이유(`limit`, `target`, `within_band`, `no_target`, `cash_short`).
+- 종목별: 동작(매도·매수·없음), 수량, 가격, 금액, 비중 전·후, 목표, 상한, 이유(`limit`, `target`, `within_band`, `no_target`, `cash_short`, `under_one_share`, `limit_fraction`, `target_fraction`).
+- 이유 보완(2026-12-29): 상한이나 목표까지 줄이는 데 필요한 매도 수량이 보유한 정수 주보다 많으면 `limit_fraction` 또는 `target_fraction`이다. 둘 다 해당하면 `limit_fraction`을 쓴다. 정수 주를 일부 판 경우도 같다. 목표 매도 수량이 0주로 반올림되면 `under_one_share`다. 매도 수량 계산은 바뀌지 않았다.
 - 전체: 현금 전·후, 매도 합, 매수 합, 축소 비율, 가격 기준일, 경고.
 
 ## 4. 목표 비중 저장 (제안)

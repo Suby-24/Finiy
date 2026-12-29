@@ -6,6 +6,19 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
+MAX_INTEGER_DIGITS = 15
+MAX_DECIMAL_PLACES = 30
+
+
+def check_decimal_size(number: Decimal) -> Decimal:
+    """Reject stored values no real portfolio has: huge exponents break later calculations."""
+    if number.adjusted() >= MAX_INTEGER_DIGITS or -number.as_tuple().exponent > MAX_DECIMAL_PLACES:
+        raise ValueError(
+            f"Use at most {MAX_INTEGER_DIGITS} integer digits and "
+            f"{MAX_DECIMAL_PLACES} decimal places"
+        )
+    return number
+
 
 def _parse_decimal_string(value: object) -> Decimal:
     if not isinstance(value, str):

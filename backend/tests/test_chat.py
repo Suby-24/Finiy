@@ -71,6 +71,18 @@ def test_numbers_masked_before_sending(api) -> None:
     assert run["original_text"].startswith("현금 $1,500")  # original stays local only
 
 
+def test_unlisted_amounts_never_reach_gemini_or_history(api) -> None:
+    fake = use(api, FakeGemini({"steps": [call("get_balance")]}, {"steps": [call("get_balance")]}))
+    body = chat(api, "현금 1억 5천만원, 계좌 123-456-789, 평단 95").json()
+    assert body["sent_text"] == "현금 [금액], 계좌 [숫자], 평단 [숫자]"
+    assert body["masked_count"] == 3
+    chat(api, "다시 보여줘")
+    sent = json.dumps(fake.sent, ensure_ascii=False, default=str)
+    assert sent.count("현금 [금액], 계좌 [숫자], 평단 [숫자]") == 2
+    assert not any(x in sent for x in ("5천만", "123-456", "평단 95"))
+    assert "[비율]" in sent  # the instruction names every token
+
+
 def test_history_contains_masked_text_and_tool_names_only(api) -> None:
     fake = use(
         api, FakeGemini({"steps": [call("get_portfolio_report")]}, {"steps": [call("get_news")]})

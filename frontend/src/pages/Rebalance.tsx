@@ -13,6 +13,8 @@ const REASON_LABEL: Record<RebalanceAction["reason"], string> = {
   no_target: "목표 없음",
   cash_short: "현금 부족",
   under_one_share: "1주 미만",
+  limit_fraction: "상한 초과 · 소수 주는 매도 제외",
+  target_fraction: "목표 비중 차이 · 소수 주는 매도 제외",
 };
 const ACTION_LABEL = { sell: ["매도", "warn"], buy: ["매수", "info"], none: ["없음", "neutral"] } as const;
 

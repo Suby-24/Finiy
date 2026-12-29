@@ -32,8 +32,8 @@ SYSTEM_INSTRUCTION = (
     "refresh_prices, refresh_financials or refresh_news only for explicit refresh requests. "
     "For SEC tools require a single ticker specified in the request. Never "
     "recommend buying or selling specific securities. If no tool fits, reply briefly in Korean "
-    "(at most 3 sentences) without inventing numbers. Tokens like [금액], [수량], [숫자] are "
-    "numbers the app hid for privacy."
+    "(at most 3 sentences) without inventing numbers. Tokens like [금액], [수량], [비율], "
+    "[숫자] are numbers the app hid for privacy."
 )
 
 EXTERNAL_LABEL = {

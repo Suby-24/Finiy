@@ -365,7 +365,7 @@ export interface RebalanceAction {
   weight_after: Dec;
   target_pct: Dec | null;
   limit_pct: Dec | null;
-  reason: "limit" | "target" | "within_band" | "no_target" | "cash_short" | "under_one_share";
+  reason: "limit" | "target" | "within_band" | "no_target" | "cash_short" | "under_one_share" | "limit_fraction" | "target_fraction";
 }
 
 export interface RebalancePlan {

@@ -10,7 +10,14 @@ from typing import Literal
 from pydantic import BaseModel
 
 RebalanceReason = Literal[
-    "limit", "target", "within_band", "no_target", "cash_short", "under_one_share"
+    "limit",
+    "target",
+    "within_band",
+    "no_target",
+    "cash_short",
+    "under_one_share",
+    "limit_fraction",
+    "target_fraction",
 ]
 
 
