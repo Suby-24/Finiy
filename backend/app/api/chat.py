@@ -15,6 +15,7 @@ from app.agent.orchestrator import (
 from app.agent.run_log import list_runs
 from app.api.deps import settings
 from app.api.errors import ApiError
+from app.api.financials import start_financial
 from app.api.refresh import start_news_refresh, start_price_refresh
 from app.config import Settings
 from app.providers.gemini import API_KEY_ENV, DEFAULT_MODEL, MODEL_ENV, GeminiNotConfigured
@@ -77,6 +78,8 @@ def confirm(body: ConfirmRequest, request: Request, cfg: Settings = Depends(sett
     tool, args = request.app.state.previews.take("chat_action", body.action_id)
     if tool == "refresh_prices":
         job = start_price_refresh(request.app, cfg, args.get("tickers") or None)
+    elif tool == "refresh_financials":
+        job = start_financial(request.app, cfg, args["ticker"])
     elif tool == "refresh_news":
         job = start_news_refresh(request.app, cfg, int(args.get("days", 7)), True)
     else:  # pragma: no cover - only external tools are stored as pending

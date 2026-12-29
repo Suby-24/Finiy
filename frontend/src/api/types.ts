@@ -158,7 +158,7 @@ export interface LogEntry {
 
 export interface Job {
   id: string;
-  kind: "price" | "news" | "bars";
+  kind: "price" | "news" | "bars" | "financial";
   status: "running" | "succeeded" | "failed";
   done: number;
   total: number;
@@ -179,7 +179,24 @@ export interface ChatStep {
   detail?: string;
 }
 
+// Own unvalidated yardstick (docs/financial-score-draft.md); not a fair value or a signal.
+export interface FinancialAxis {
+  score:string|null; coverage:string; held_reasons:string[]; missing:string[]; areas:Record<string,string|null>;
+}
+export interface FinancialScore {
+  version:string; quality:FinancialAxis; price:FinancialAxis; strengths:string[]; risks:string[];
+  items:{key:string; axis:"quality"|"price"; area:string; weight:number; score:string|null; note:string|null}[];
+}
+
+export interface FinancialReport {
+  ticker:string; name:string; industry:string; updated:string;
+  price:string|null; price_date:string|null; summary:string[]; warnings:string[]; score:FinancialScore;
+  years:{end:string; filed:string; url:string; values:Record<string,string|null>;
+    metrics:Record<string,string|null>; sources:Record<string,string>; states:Record<string,string>; issues:string[]}[];
+}
+
 export type ChatResult =
+  | {tool:string; kind:"financial_report"|"financials"; data:FinancialReport|null}
   | { tool: string; kind: "report"; data: { report: Report; limits: Limits } }
   | { tool: string; kind: "balance"; data: { balance: StoredBalance | null } }
   | { tool: string; kind: "prices"; data: { prices: PriceRow[]; not_held: string[] } }

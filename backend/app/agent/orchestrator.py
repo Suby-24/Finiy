@@ -29,13 +29,15 @@ SYSTEM_INSTRUCTION = (
     "Choose the tool(s) that answer the user's request. You never see the user's data or tool "
     "results; the app shows them. Call at most 3 tools. Chat cannot change data: to change "
     "holdings, cash or weight limits, or to enter a price manually, call open_screen. Call "
-    "refresh_prices or refresh_news only when the user explicitly asks for fresh data. Never "
+    "refresh_prices, refresh_financials or refresh_news only for explicit refresh requests. "
+    "For SEC tools require a single ticker specified in the request. Never "
     "recommend buying or selling specific securities. If no tool fits, reply briefly in Korean "
     "(at most 3 sentences) without inventing numbers. Tokens like [금액], [수량], [숫자] are "
     "numbers the app hid for privacy."
 )
 
 EXTERNAL_LABEL = {
+    "refresh_financials": "재무 갱신 (SEC에 기업 식별자와 설정된 연락처 전송)",
     "refresh_prices": "가격 갱신 (외부 연결: Massive, 티커만 전송)",
     "refresh_news": "뉴스 갱신 (외부 연결: Massive, 티커·기간만 전송)",
 }
@@ -145,7 +147,8 @@ def handle_message(
                     "action_id": action_id,
                     "tool": spec.name,
                     "args": args.model_dump(),
-                    "label": EXTERNAL_LABEL[spec.name],
+                    "label": EXTERNAL_LABEL[spec.name]
+                    + (" · " + args.ticker if spec.name == "refresh_financials" else ""),
                 }
             )
             steps.append({"label": f"{spec.name}: 사용자 확인 대기", "status": "pending"})

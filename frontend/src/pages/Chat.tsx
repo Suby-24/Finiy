@@ -1,3 +1,4 @@
+import { FinancialView } from "../components/FinancialAnalysis";
 import { useState } from "react";
 import { ApiFailure, api } from "../api/client";
 import type { ChatResponse, ChatResult, ChatStep, Job } from "../api/types";
@@ -147,6 +148,9 @@ function RunDetails({ steps }: { steps: ChatStep[] }) {
 
 function ResultCard({ result }: { result: ChatResult }) {
   switch (result.kind) {
+    case "financials":
+    case "financial_report":
+      return result.data ? <FinancialView data={result.data} raw={result.kind==="financials"} compact/> : <p>저장된 재무 자료가 없습니다. 종목을 지정해 재무 갱신을 요청하세요.</p>;
     case "report": {
       const r = result.data.report;
       if (r.status === "no_balance") return <p>저장된 잔고가 없습니다. <a href="#/balance">잔고 입력하기</a></p>;

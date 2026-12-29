@@ -1,4 +1,5 @@
 import type {
+  FinancialReport,
   ChartPeriod,
   ChartResponse,
   SignalResponse,
@@ -51,6 +52,8 @@ async function request<T>(method: "GET" | "POST" | "DELETE", path: string, body?
 }
 
 export const api = {
+  financials: (ticker:string) => request<FinancialReport|null>("GET","/api/financials/"+encodeURIComponent(ticker)),
+  refreshFinancials:(ticker:string)=>request<{job:Job}>("POST","/api/financials/refresh",{ticker}),
   status: () => request<Status>("GET", "/api/status"),
   balance: () => request<{ balance: StoredBalance | null }>("GET", "/api/balance"),
   previewCsv: (csv_text: string, cash: string, balance_date: string) =>

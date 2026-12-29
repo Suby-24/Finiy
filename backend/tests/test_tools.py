@@ -27,7 +27,11 @@ def test_declarations_are_fixed_and_contain_no_user_data(demo) -> None:
 
 def test_only_read_and_external_permissions() -> None:
     perms = {t.name: t.permission for t in all_tools()}
-    assert {n for n, p in perms.items() if p == "external"} == {"refresh_prices", "refresh_news"}
+    assert {n for n, p in perms.items() if p == "external"} == {
+        "refresh_prices",
+        "refresh_news",
+        "refresh_financials",
+    }
     assert all(get_tool(n).run is not None for n, p in perms.items() if p == "read")
 
 

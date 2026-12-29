@@ -9,6 +9,7 @@ from app.api import (
     balance,
     chart,
     chat,
+    financials,
     limits,
     market,
     rebalance,
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rebalance.router)
     app.include_router(refresh.router)
     app.include_router(chat.router)
+    app.include_router(financials.router)
     app.include_router(chart.router)
     app.include_router(signal.router)
     return app

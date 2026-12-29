@@ -1,3 +1,4 @@
+import FinancialAnalysis from "../components/FinancialAnalysis";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiFailure, api } from "../api/client";
@@ -31,6 +32,7 @@ function blockedReason(status?: Status): string | null {
 const pct = (value: string | null) => formatSignedPct(value === null ? null : n(value));
 
 export default function Analysis({ status }: { status?: Status }) {
+  const [financial,setFinancial] = useState(false);
   const balance = useApi(api.balance);
   const [input, setInput] = useState("");
   const [ticker, setTicker] = useState<string>();
@@ -83,14 +85,18 @@ export default function Analysis({ status }: { status?: Status }) {
     <>
       <PageHeader
         title="종목 분석"
-        subtitle="저장된 일봉으로 계산합니다. '일봉 받기'를 누를 때만 Massive에 티커와 조회 기간을 보냅니다."
-        actions={
+        subtitle={financial ? "로컬에 저장한 연간 공시를 조회합니다." : "저장된 일봉으로 계산합니다. '일봉 받기'를 누를 때만 Massive에 티커와 조회 기간을 보냅니다."}
+        actions={!financial &&
           <button className="btn" disabled={!ticker || !!blocked || running} title={blocked ?? undefined} onClick={() => fetchBars()}>
             일봉 받기 (외부 연결)
           </button>
         }
       />
-      <Notice tone="warn">과거 가격·거래량 통계이며 매수·매도 권고가 아닙니다.</Notice>
+      <div className="chips">
+        <button className={"chip"+(!financial?" active":"")} onClick={()=>setFinancial(false)}>기술적 분석</button>
+        <button className={"chip"+(financial?" active":"")} onClick={()=>setFinancial(true)}>재무 분석</button>
+      </div>
+      {!financial && <Notice tone="warn">과거 가격·거래량 통계이며 매수·매도 권고가 아닙니다.</Notice>}
 
       <Card>
         <div className="toolbar">
@@ -104,7 +110,7 @@ export default function Analysis({ status }: { status?: Status }) {
             <input type="text" placeholder="티커 (예: AAPL)" value={input} onChange={(e) => setInput(e.target.value)} aria-label="티커" />
             <button className="btn btn-small btn-primary" disabled={!TICKER.test(input.trim())}>분석</button>
           </form>
-          <select value={period} onChange={(e) => setPeriod(e.target.value as ChartPeriod)} aria-label="계산 기간">
+          <select hidden={financial} value={period} onChange={(e) => setPeriod(e.target.value as ChartPeriod)} aria-label="계산 기간">
             {PERIODS.map((p) => (
               <option key={p.id} value={p.id}>계산 기간 {p.label}</option>
             ))}
@@ -127,7 +133,7 @@ export default function Analysis({ status }: { status?: Status }) {
 
       {!ticker ? (
         <p className="muted">보유 종목을 누르거나 티커를 입력하세요.</p>
-      ) : chart.loading && !data ? (
+      ) : financial ? <FinancialAnalysis key={ticker} ticker={ticker}/> : chart.loading && !data ? (
         <Loading />
       ) : noBars ? (
         <Notice tone="info">{ticker}의 일봉이 아직 없습니다. '일봉 받기'를 누르세요.</Notice>
