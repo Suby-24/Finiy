@@ -36,6 +36,7 @@ def test_request_shape_and_key_in_header_only() -> None:
         "system_instruction": "SYS",
         "input": "현재 요청: 내 포트폴리오",
         "tools": [{"type": "function", "name": "t"}],
+        "store": False,
     }
     assert "k-secret" not in repr(client)
 

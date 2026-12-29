@@ -59,7 +59,14 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float):
 
 
 def build_request(model: str, system: str, text: str, tools: list[dict]) -> dict:
-    return {"model": model, "system_instruction": system, "input": text, "tools": tools}
+    # The API stores requests by default (1 day on the free tier); store=False opts out.
+    return {
+        "model": model,
+        "system_instruction": system,
+        "input": text,
+        "tools": tools,
+        "store": False,
+    }
 
 
 def parse_response(payload: dict) -> Choice:

@@ -308,3 +308,13 @@ button.chip.active { color: var(--on-accent); }
 .weight-input { width: 4.5em; text-align: right; }
 .table-wrap { overflow-x: auto; margin-bottom: 12px; }
 .table-wrap h4 { margin: 12px 0 6px; font-size: 14px; }
+
+/* Stock analysis: the conclusion first, every table folded below it */
+.conclusion-head { font-size: 20px; font-weight: 700; line-height: 1.4; margin: 0 0 12px; }
+.conclusion dl { margin: 12px 0; }
+.conclusion dl > div { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.conclusion dt { flex: 0 0 96px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.conclusion dd { margin: 0; min-width: 0; }
+.more > summary { cursor: pointer; padding: 10px 0; color: var(--muted); font-size: 14px; }
+.more > div { display: grid; gap: 16px; min-width: 0; }
+.more > div > * { min-width: 0; }

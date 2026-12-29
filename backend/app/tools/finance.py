@@ -65,7 +65,9 @@ class MetricArgs(BaseModel):
 
 class ScreenArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    screen: Literal["dashboard", "balance", "market"] = Field(description="Screen to open")
+    screen: Literal["dashboard", "balance", "market", "analysis"] = Field(
+        description="Screen to open"
+    )
     reason: Literal["view", "edit_balance", "edit_limits", "manual_price"] = Field(
         "view", description="Why the user should go there"
     )

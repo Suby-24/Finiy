@@ -5,6 +5,7 @@ from app.api.errors import ApiError
 from app.config import Settings
 from app.providers import sec_edgar
 from app.schemas.financials import Company
+from app.services.fair_value_inputs import extract
 from app.services.financial_parser import parse
 from app.services.financial_report import report
 from app.services.financial_store import save
@@ -24,6 +25,7 @@ def start_financial(app, cfg, ticker):
     def work(progress):
         meta, facts = sec_edgar.fetch(ticker)
         data = parse(ticker, meta, facts)
+        data["fair_value_inputs"] = extract(int(meta.get("sic") or 0), facts, data["years"])
         save(cfg.financial_db, data)
         progress({"ticker": ticker, "status": "updated"})
         return {"updated": 1}

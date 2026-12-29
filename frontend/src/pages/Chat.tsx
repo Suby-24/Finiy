@@ -1,3 +1,4 @@
+import { ChartResultCard, type ChartToolResult } from "../components/ChartResultCard";
 import { FinancialView } from "../components/FinancialAnalysis";
 import { useState } from "react";
 import { ApiFailure, api } from "../api/client";
@@ -11,7 +12,7 @@ type Message =
   | { role: "assistant"; response: ChatResponse }
   | { role: "error"; text: string };
 
-const SCREEN_LABEL = { dashboard: "자산 대시보드", balance: "잔고 · CSV 가져오기", market: "가격 · 뉴스" } as const;
+const SCREEN_LABEL = { dashboard: "자산 대시보드", balance: "잔고 · CSV 가져오기", market: "가격 · 뉴스", analysis: "종목 분석" } as const;
 const REASON_LABEL: Record<string, string> = {
   edit_balance: "잔고 변경은 채팅에서 하지 않습니다. 잔고 화면에서 미리보기 후 저장하세요.",
   edit_limits: "비중 상한 변경은 대시보드 아래 '비중 상한 설정'에서 확인 후 저장하세요.",
@@ -146,8 +147,10 @@ function RunDetails({ steps }: { steps: ChatStep[] }) {
   );
 }
 
-function ResultCard({ result }: { result: ChatResult }) {
+function ResultCard({ result }: { result: ChatResult | ChartToolResult }) {
   switch (result.kind) {
+    case "chart":
+      return <ChartResultCard data={result.data} />;
     case "financials":
     case "financial_report":
       return result.data ? <FinancialView data={result.data} raw={result.kind==="financials"} compact/> : <p>저장된 재무 자료가 없습니다. 종목을 지정해 재무 갱신을 요청하세요.</p>;
@@ -243,7 +246,7 @@ function ResultCard({ result }: { result: ChatResult }) {
       return (
         <div className="result-card">
           {REASON_LABEL[result.data.reason] && <p style={{ margin: "0 0 6px" }}>{REASON_LABEL[result.data.reason]}</p>}
-          <a className="btn btn-small" href={`#/${result.data.screen}`}>{SCREEN_LABEL[result.data.screen]}로 이동</a>
+          <a className="btn btn-small" href={`#/${result.data.screen}`}>{SCREEN_LABEL[result.data.screen]} 화면으로 이동</a>
         </div>
       );
   }

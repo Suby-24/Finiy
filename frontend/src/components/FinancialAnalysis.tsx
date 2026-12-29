@@ -3,6 +3,8 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, Line
 import { api } from "../api/client";
 import { runJob, useApi } from "../api/useApi";
 import type { FinancialAxis, FinancialReport, FinancialScore } from "../api/types";
+import { MoreNumbers } from "./Conclusion";
+import { FairValueConclusion, FairValueDetails } from "./FairValueView";
 import { Card, Notice, Loading, ErrorBox, Stat } from "./ui";
 
 const income={revenue:"매출",gross_profit:"매출총이익",operating_income:"영업이익",net_income:"순이익",diluted_eps:"희석 EPS ($)",research_expense:"연구개발비"};
@@ -55,8 +57,10 @@ export function FinancialView({data,raw=false,compact=false}:{data:FinancialRepo
   }
   return point;
  });
- return <>
+ const head=<>
   <h3>{data.name} · {data.ticker}</h3>
+ </>;
+ const statements=<div>
   <p className="muted small">{data.industry} · SEC 10-K · {rows.length}개년 · 갱신 {data.updated.slice(0,10)} (UTC)</p>
   {data.warnings.map(w=><Notice key={w} tone="warn">{w}</Notice>)}
   {data.summary.map(x=><div key={x}>{x}</div>)}
@@ -81,7 +85,12 @@ export function FinancialView({data,raw=false,compact=false}:{data:FinancialRepo
   })}</tr>)}</tbody></table></div>
   {rows.map(y=>y.issues.length>0&&<Notice key={y.end} tone="warn">{y.end} · {y.issues.join(", ")}</Notice>)}
   <p className="small muted">배수는 최신 연간 실적 및 기말 주식 수 기준 추정치입니다. {data.price_date && ("저장 주가 $"+data.price+" ("+data.price_date+")")} 주식분할이나 발행 주식 수 변동이 반영되지 않을 수 있습니다.</p>
- </>;
+ </div>;
+ return raw?<>{head}{statements}</>:<>{head}<FairValueConclusion data={data.fair_value}/>
+  <MoreNumbers>
+   <FairValueDetails data={data.fair_value}/>
+   <MoreNumbers title="재무제표와 점수">{statements}</MoreNumbers>
+  </MoreNumbers></>;
 }
 
 export default function FinancialAnalysis({ticker}:{ticker:string}){
@@ -97,7 +106,7 @@ export default function FinancialAnalysis({ticker}:{ticker:string}){
    else await state.reload();
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
- return <Card title={ticker+" · 연간 재무 분석"}>
+ return <Card title={ticker+" · 재무 분석"}>
  <button className="btn btn-primary" disabled={busy} onClick={refresh}>{busy?"SEC 조회 중…":"재무 갱신 (SEC)"}</button>
  {error&&<Notice tone="bad">{error}</Notice>}
  {state.error&&<ErrorBox error={state.error} onRetry={state.reload}/>}

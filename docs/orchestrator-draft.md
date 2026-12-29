@@ -38,7 +38,8 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 | `explain_metric` | 지표 설명(손익률, HHI, 비중 상한 등) | `metric`(열거형) | 읽기(정적 문구) | 신규 |
 | `refresh_prices` | Massive 전일 종가 갱신 | `tickers?` | **외부 연결 — 사용자 확인** | 기존 갱신 작업 |
 | `refresh_news` | Massive 뉴스 갱신 | `days` | **외부 연결 — 사용자 확인** | 기존 갱신 작업 |
-| `open_screen` | 잔고·가격·대시보드 화면으로 안내 | `screen`(열거형) | 읽기 | 신규 |
+| `open_screen` | 잔고·가격·대시보드·종목 분석 화면으로 안내 | `screen`(열거형) | 읽기 | 신규 |
+| `get_chart_analysis` (2026-12-29 추가) | 저장된 일봉의 수익률·이동평균·지지·저항·매물대. 매수·매도 점수는 제외(`docs/chart-chat-tool-draft.md`) | `ticker`, `period`(3m·6m·1y·2y) | 읽기 | `analyze` |
 
 - 도구 선언(이름·설명·JSON Schema)은 고정 문자열이다. 사용자 자산이나 티커 목록은 넣지 않는다.
 - 티커 인자는 기존 `normalize_ticker`로 검증한다. 문장에서 티커를 고르는 것은 Gemini지만, 실제 보유 여부는 로컬에서 확인한다.
@@ -106,3 +107,4 @@ Gemini가 도구 없이 글만 돌려주면 그대로 보여 주되 **"자산 �
 - 화면: 키가 없으면 입력을 막고 이유 표시. 결과 카드 렌더링은 브라우저에서 응답을 가짜로 바꿔 확인했다(실제 Gemini 미사용).
 - 첫 실제 호출에서 확인할 것: interactions 요청 필드(`system_instruction`, `input`, `tools`)와 응답 `steps` 형식, 모델 `gemini-3.6-flash`의 함수 호출 지원, 무료 한도. 어긋나면 `gemini.py`의 `build_request`·`parse_response`만 고친다.
 - **2026-11-28 실제 호출 1회(사용자 승인):** 합성 문장으로 HTTP 200. 응답 `steps`의 `function_call`(name·arguments 객체)과 `thought` 단계 확인 — 요청·응답 형식이 코드와 일치해 수정 없음. `gemini-3.6-flash`가 함수 호출을 지원하고 `get_portfolio_report`를 골랐다. 무료 한도 수치와 글 응답 형식은 아직 확인하지 않았다. Python 3.14(python.org) 인증서 누락은 사용자 결정으로 공식 `Install Certificates.command`를 실행해 해결했다.
+- **2026-12-30 보관 끄기:** 요청에 `store: false`를 추가했다. Interactions API의 기본값은 저장이며 무료 등급은 1일 보관한다. 이 설정은 보관만 끄고, 무료 등급 입력의 서비스 개선 사용 여부는 바꾸지 않는다. 실제 호출로는 아직 확인하지 않았다.

@@ -188,9 +188,26 @@ export interface FinancialScore {
   items:{key:string; axis:"quality"|"price"; area:string; weight:number; score:string|null; note:string|null}[];
 }
 
+/** docs/fair-value-draft.md section 27. Reference values, not a buy price or a forecast. */
+export interface FairValue {
+  version:string; status:"ok"|"current_only"|"held"; reason:string|null; state:"sound"|"peak"|"weak"|null;
+  basis:{end:string; quarters:boolean; eps:string; earnings:string|null; cash_ratio:string|null; free_cash:string|null}|null;
+  checks:{key:"operating"|"cash"|"interest"; passed:boolean|null; detail:string|null}[]|null;
+  sales:{grew:number; years:number}|null; margin:{now:string; average:string}|null;
+  range:{low:string; high:string}|null; position:{place:"below"|"inside"|"above"; gap_pct:string|null}|null;
+  other:{current:string; weaker:string|null}|null;
+  expectation:{ratio:string; reached:number; total:number; firms:number; discount_pct:string; growth_after_pct:string}|null;
+  reach:{fall_pct:string; reached:number; total:number}|null;
+  investment:{extra:string; needed_profit:string; needed_pct:string|null; capex_to_cash_pct:string|null}|null;
+  market:{as_of:string; support:string|null; resistance:string|null}|null;
+  finances:{end:string; verdict:"earning_cash"|"earning_no_cash"|"earning"|"losing"|"cycle"|null;
+    operating:{good:number; years:number}; cash:{good:number; years:number}; revenue_growth:string|null}|null;
+  price:string|null; price_date:string|null; warnings:string[];
+}
+
 export interface FinancialReport {
   ticker:string; name:string; industry:string; updated:string;
-  price:string|null; price_date:string|null; summary:string[]; warnings:string[]; score:FinancialScore;
+  price:string|null; price_date:string|null; summary:string[]; warnings:string[]; score:FinancialScore; fair_value:FairValue;
   years:{end:string; filed:string; url:string; values:Record<string,string|null>;
     metrics:Record<string,string|null>; sources:Record<string,string>; states:Record<string,string>; issues:string[]}[];
 }

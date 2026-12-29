@@ -177,4 +177,4 @@ CREATE TABLE IF NOT EXISTS bar_fetches (
 - 구현: 2~7절 그대로. 경고는 코드(`fewer_than_200_bars`, `stale_bars`, `zero_volume_days`, `flat_range`)로 내고 화면이 한국어로 바꾼다. 갱신 기록 종류는 `bars`.
 - 검증: 백엔드 테스트 280개·Ruff·화면 빌드 통과. 임시 폴더의 합성 일봉으로 화면을 띄워 수익률·SMA·괴리를 DB 값으로 따로 계산해 일치 확인.
 - 실제 호출(2026-12-03, AAPL, 저장 안 함): HTTP 200, 한 응답에 2년치 501개(`next_url` 없음), 필드 `o h l c v vw n t`, 날짜 2024-12-03~2026-12-02. 파서·계산이 경고 없이 동작.
-- 남은 일: 채팅 도구 연결. 6a에서 결과 사용 방식 설계.
+- 채팅 도구 연결: 2026-12-29 구현(`docs/chart-chat-tool-draft.md`).

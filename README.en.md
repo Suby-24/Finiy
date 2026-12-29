@@ -22,7 +22,7 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | ✏️ **Balance management** | Import from CSV and review changes before saving |
 | ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
 | 📰 **Prices and news** | Look up prices and news for holdings |
-| 📈 **Stock analysis** | Check buy and sell signals with charts and rule scores |
+| 📈 **Stock analysis** | Check buy and sell signals with charts and rule scores, and what the current price assumes using filed earnings |
 | 💬 **Chat** | Ask in plain language and the matching feature runs |
 
 Finiy only calculates and suggests; this is not investment advice. The user places all trades.
@@ -50,7 +50,7 @@ The basic flow of a minimal finance assistant is in place. Saving a real balance
 
 For example, asking "Evaluate my portfolio" loads the balance and shows a valuation report. The experience is not polished yet.
 
-Later, I want to expand into stock analysis, fair-value comparisons under stated assumptions, and tracking changes since the last check. At first, Finiy provides analysis and suggestions only and does not place real orders. Deployment for other users is also deferred to a later stage.
+Stock analysis uses SEC-filed earnings to work out how much earnings would have to grow over five years to justify the current price, and compares that with what past companies achieved. It is a reference value, not a buy price or a forecast. Later, I want to expand into tracking changes since the last check. For chat, the goal is an agent loop that reads tool results and decides the next step, plus local context storage that carries over earlier conversations and investment rules. At first, Finiy provides analysis and suggestions only and does not place real orders. Deployment for other users is also deferred to a later stage.
 
 ## Data and privacy
 

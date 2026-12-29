@@ -1,16 +1,104 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
+from app.services.chart_indicators import analyze
+from app.services.daily_bars import eastern_date, load_bars
+from app.services.fair_value import REASONS, basis_end, evaluate, held, usable
 from app.services.financial_metrics import compute
 from app.services.financial_score import score
 from app.services.financial_store import load
 from app.services.market_cache import latest_price
+
+STALE_EARNINGS_DAYS = 200
+
+
+def _market_levels(cfg, ticker):
+    """Nearest support and resistance from stored daily bars; never part of the value itself."""
+    today = eastern_date(datetime.now(UTC))
+    bars = load_bars(cfg.market_db, ticker)
+    if not bars:
+        return None
+    analysis = analyze(bars, "1y", today)
+    swing = analysis.swing
+    return {
+        "as_of": analysis.as_of.isoformat(),
+        "support": str(swing.supports[0].price) if swing.supports else None,
+        "resistance": str(swing.resistances[0].price) if swing.resistances else None,
+    }
+
+
+def _finances(years, reason):
+    """Plain facts from the stored annual filings, for companies whose price is not interpreted."""
+    latest = years[0]
+
+    def positive(values):
+        known = [D(v) > 0 for v in values if v is not None]
+        return {"good": sum(known), "years": len(known)}
+
+    operating, cash = latest["values"]["operating_income"], latest["metrics"]["fcf"]
+    if reason == REASONS["loss"]:
+        verdict = "losing"
+    elif reason == REASONS["cycle"]:
+        verdict = "cycle"
+    elif operating is None:
+        verdict = None
+    elif D(operating) <= 0:
+        verdict = "losing"
+    elif cash is None:
+        verdict = "earning"
+    else:
+        verdict = "earning_cash" if D(cash) > 0 else "earning_no_cash"
+    return {
+        "end": latest["end"],
+        "verdict": verdict,
+        "operating": positive(y["values"]["operating_income"] for y in years),
+        "cash": positive(y["metrics"]["fcf"] for y in years),
+        "revenue_growth": latest["metrics"]["revenue_growth"],
+    }
+
+
+def _fair_value(cfg, data, inputs, quote):
+    warnings = []
+    price = quote.price if quote else None
+    if not usable(inputs):
+        result = held("refresh")
+    elif data["multiple_classes"] or any(x > basis_end(inputs) for x in data["splits"]):
+        # Totals still describe the business; only figures per share are unreliable.
+        result = evaluate(inputs)
+        kept = {k: result[k] for k in ("checks", "sales", "margin", "investment")}
+        if result["status"] == "held":
+            result |= {"basis": None}
+        else:
+            result = held("shares", **kept)
+    else:
+        if quote and quote.price_date.isoformat() < basis_end(inputs):
+            price = None  # may be on another split basis
+            warnings.append("저장된 주가가 실적 기준일보다 오래되어 비교하지 않았습니다.")
+        result = evaluate(inputs, price)
+    basis = result["basis"]
+    if basis:
+        if (date.today() - date.fromisoformat(basis["end"])).days > STALE_EARNINGS_DAYS:
+            warnings.append("이익 기준일이 200일 넘게 지났습니다.")
+        if inputs["quarter"] and not basis["quarters"]:
+            warnings.append("최근 분기 자료가 부족해 연간 이익으로 계산했습니다.")
+    if result["state"] == "peak":
+        warnings.append("이익률이 평소보다 높은 기업의 과거 기록은 표본이 적어 참고만 하세요.")
+    return result | {
+        "price": str(price) if price is not None else None,
+        "price_date": quote.price_date.isoformat() if price is not None else None,
+        "market": _market_levels(cfg, data["ticker"]) if result["status"] != "held" else None,
+        "finances": (
+            _finances(data["years"], result["reason"]) if result["status"] == "held" else None
+        ),
+        "warnings": warnings,
+    }
 
 
 def report(cfg, ticker):
     data = load(cfg.financial_db, ticker)
     if not data:
         return None
+    inputs = data.pop("fair_value_inputs", None)
     years = data["years"]
     q = latest_price(cfg.market_db, ticker)
     warnings = []
@@ -57,6 +145,7 @@ def report(cfg, ticker):
         data,
         summary=summary,
         score=score(data["years"], price is not None),
+        fair_value=_fair_value(cfg, data, inputs, q),
         warnings=warnings,
         price=str(q.price) if q else None,
         price_date=q.price_date.isoformat() if q else None,

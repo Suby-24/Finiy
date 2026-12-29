@@ -4,23 +4,12 @@ import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Responsiv
 import { ApiFailure, api } from "../api/client";
 import type { ChartPeriod, ChartResponse, Job, SellPriceKey, SellPrices, SignalResponse, SignalVariable, Status, SwingLevel, VolumeBucket, VariableScore } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
+import { Conclusion, MoreNumbers } from "../components/Conclusion";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
+import { PERIODS, RETURN_LABEL, WARNING_LABEL } from "../lib/chartLabels";
 import { formatDateTime, formatPct, formatSignedPct, formatUsd, n } from "../lib/format";
 
 // Display only: every number below was calculated and rounded by the Python backend.
-const PERIODS: { id: ChartPeriod; label: string }[] = [
-  { id: "3m", label: "3개월" },
-  { id: "6m", label: "6개월" },
-  { id: "1y", label: "1년" },
-  { id: "2y", label: "2년" },
-];
-const RETURN_LABEL = { "1w": "1주", "1m": "1개월", "3m": "3개월", "6m": "6개월", "1y": "1년" } as const;
-const WARNING_LABEL: Record<string, string> = {
-  fewer_than_200_bars: "일봉이 200개 미만이라 200일 이동평균 등 일부 값이 없습니다.",
-  stale_bars: "마지막 일봉이 1주일보다 오래됐습니다. 일봉을 다시 받으세요.",
-  zero_volume_days: "계산 기간에 거래량 0인 날이 있습니다.",
-  flat_range: "계산 기간의 최고가와 최저가가 같아 매물대를 나눌 수 없습니다.",
-};
 const TICKER = /^[A-Za-z][A-Za-z0-9.-]{0,9}$/;
 
 function blockedReason(status?: Status): string | null {
@@ -96,7 +85,6 @@ export default function Analysis({ status }: { status?: Status }) {
         <button className={"chip"+(!financial?" active":"")} onClick={()=>setFinancial(false)}>기술적 분석</button>
         <button className={"chip"+(financial?" active":"")} onClick={()=>setFinancial(true)}>재무 분석</button>
       </div>
-      {!financial && <Notice tone="warn">과거 가격·거래량 통계이며 매수·매도 권고가 아닙니다.</Notice>}
 
       <Card>
         <div className="toolbar">
@@ -141,13 +129,12 @@ export default function Analysis({ status }: { status?: Status }) {
         <ErrorBox error={chart.error} onRetry={chart.reload} />
       ) : data ? (
         <>
-          {signal.data && (
-            <SignalCard data={signal.data} fetchSpy={blocked || running ? undefined : () => fetchBars(signal.data!.benchmark.ticker)} />
-          )}
           {signal.error && <ErrorBox error={signal.error} onRetry={signal.reload} />}
           <Result
             key={`${data.analysis.ticker}|${data.analysis.period}`}
             data={data}
+            signal={signal.data ?? undefined}
+            fetchSpy={blocked || running ? undefined : () => fetchBars(signal.data!.benchmark.ticker)}
             averageCost={balance.data?.balance?.holdings.find((h) => h.ticker === data.analysis.ticker)?.average_cost}
           />
         </>
@@ -217,17 +204,14 @@ function TechnicalSummary({ value }: { value: SignalResponse["technical"] }) {
   );
 }
 
-function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () => void }) {
+function SignalCard({ data }: { data: SignalResponse }) {
   const s = data.signal;
-  const spyMissing = s.variables.some((v) => v.reason && SPY_REASONS.includes(v.reason));
   const limit = data.weight_limit;
   const brk = data.support_break;
   const strength = data.support_strength;
   return (
     <Card title="매수·매도 규칙 점수" extra={<span className="muted small">기준일 {s.as_of} · 사용자가 정한 규칙의 결과</span>}>
-      <Notice tone="warn">
-        투자 권고가 아닙니다. 이 규칙은 과거 모의실험에서 SPY 보유보다 수익이 낮았습니다. 매수·매도는 직접 판단해서 하세요.
-      </Notice>
+      <p className="muted small">이 규칙은 과거 모의실험에서 SPY 보유보다 수익이 낮았습니다.</p>
       <p>
         매수 점수{" "}
         {s.buy_score === null ? (
@@ -267,18 +251,6 @@ function SignalCard({ data, fetchSpy }: { data: SignalResponse; fetchSpy?: () =>
           : "지지선 이탈과 매도 점수는 보유 종목에만 표시합니다. "}
         {limit?.status === "unknown" && "비중 상한 확인에는 모든 보유 종목의 가격이 필요합니다. "}
       </p>
-      {s.new_low && (
-        <Notice tone="warn">최근 20거래일 안에 52주 신저가가 나왔습니다. 매수 후보는 관찰로 한 단계 낮춥니다.</Notice>
-      )}
-      {s.warnings.map((w) => (
-        <Notice key={w} tone="warn">{WARNING_LABEL[w] ?? w}</Notice>
-      ))}
-      {spyMissing && (
-        <Notice tone="info">
-          B1을 계산하려면 같은 날짜까지의 SPY 일봉이 필요합니다.{" "}
-          <button className="btn btn-small" disabled={!fetchSpy} onClick={fetchSpy}>SPY 일봉 받기 (외부 연결)</button>
-        </Notice>
-      )}
       <table className="table">
         <thead>
           <tr><th>변수</th><th className="num">값</th><th className="num">점수</th><th className="num">가중치</th><th>점수 기준</th></tr>
@@ -369,8 +341,55 @@ type Picked =
 const MAX_PICKED = 2;
 const COLOR = { support: "var(--good)", resistance: "var(--bad)", current: "var(--accent)" } as const;
 
+const NEAR_PCT = 3; // display wording only: how close counts as "right at" a level
+const BUY_HEADLINE = { buy_candidate: "매수 후보입니다.", watch: "지켜볼 구간입니다.", none: "매수 신호 없음." } as const;
+const TREND_TEXT = {
+  up: "고점과 저점이 함께 오르고 있습니다",
+  down: "고점과 저점이 함께 내려가고 있습니다",
+  mixed: "뚜렷한 방향이 없습니다",
+} as const;
+
+function placeText(support?: SwingLevel, resistance?: SwingLevel): string {
+  const near = (level?: SwingLevel) => !!level && Math.abs(n(level.distance_pct)) <= NEAR_PCT;
+  if (near(support) && near(resistance)) return "지지선과 저항선 사이 좁은 구간에 있습니다.";
+  if (near(support)) return "지지선 바로 위에 있습니다.";
+  if (near(resistance)) return "저항선 바로 아래에 있습니다.";
+  return support ? "" : "아래에 확인된 지지선이 없습니다.";
+}
+
+function levelText(level: SwingLevel | undefined, side: string): string {
+  return level ? `${formatUsd(n(level.price))}, 지금보다 ${Math.abs(n(level.distance_pct)).toFixed(1)}% ${side}` : "확인된 가격대가 없습니다";
+}
+
+/** Warnings that change how the conclusion should be read; never folded. */
+function Alerts({ data, signal, fetchSpy }: { data: ChartResponse; signal?: SignalResponse; fetchSpy?: () => void }) {
+  const s = signal?.signal;
+  const brk = signal?.support_break;
+  const limit = signal?.weight_limit;
+  return (
+    <>
+      {signal?.held && brk && (
+        <Notice tone="warn">지지선 이탈: {brk.break_date} 종가 {formatUsd(n(brk.close))}가 지지선 {formatUsd(n(brk.support))} 아래로 내려갔습니다.</Notice>
+      )}
+      {limit?.status === "exceeded" && (
+        <Notice tone="warn">비중 {formatPct(n(limit.weight_pct))}가 상한 {formatPct(n(limit.limit_pct))}를 넘었습니다.</Notice>
+      )}
+      {s?.new_low && <Notice tone="warn">최근 20거래일 안에 52주 신저가가 나왔습니다.</Notice>}
+      {[...new Set([...data.analysis.warnings, ...(s?.warnings ?? [])])].map((w) => (
+        <Notice key={w} tone="warn">{WARNING_LABEL[w] ?? w}</Notice>
+      ))}
+      {s?.variables.some((v) => v.reason && SPY_REASONS.includes(v.reason)) && (
+        <Notice tone="info">
+          매수 신호를 계산하려면 같은 날짜까지의 SPY 일봉이 필요합니다.{" "}
+          <button className="btn btn-small" disabled={!fetchSpy} onClick={fetchSpy}>SPY 일봉 받기 (외부 연결)</button>
+        </Notice>
+      )}
+    </>
+  );
+}
+
 // averageCost: the user's stored average cost for a held ticker; shown locally, never sent out.
-function Result({ data, averageCost }: { data: ChartResponse; averageCost?: string }) {
+function Result({ data, signal, fetchSpy, averageCost }: { data: ChartResponse; signal?: SignalResponse; fetchSpy?: () => void; averageCost?: string }) {
   const a = data.analysis;
   const series = a.series.map((p) => ({ date: p.date, close: n(p.close) }));
   const current = a.volume_profile.current_bucket === null ? undefined : a.volume_profile.buckets[a.volume_profile.current_bucket];
@@ -379,28 +398,44 @@ function Result({ data, averageCost }: { data: ChartResponse; averageCost?: stri
   const toggle = (item: Picked) =>
     setPicked((list) => (list.some((p) => p.key === item.key) ? list.filter((p) => p.key !== item.key) : [...list, item].slice(-MAX_PICKED)));
   const isPicked = (key: string) => picked.some((p) => p.key === key);
+  const support: SwingLevel | undefined = a.swing.supports[0];
+  const resistance: SwingLevel | undefined = a.swing.resistances[0];
+  const verdict = signal?.signal.buy_verdict;
+  const headline = [signal && (verdict ? BUY_HEADLINE[verdict] : "매수 신호를 계산할 수 없습니다."), placeText(support, resistance)].filter(Boolean).join(" ");
+  const trend = signal?.technical.trend;
 
   return (
     <>
       <Card
-        title={`${a.ticker} 종가 흐름`}
+        title={`${a.ticker} · ${a.as_of} 종가 ${formatUsd(n(a.close))}`}
         extra={picked.length > 0 && <button className="btn btn-small" onClick={() => setPicked([])}>선 지우기</button>}
       >
-        <p className="small">
-          기준일 {a.as_of} · 종가 {formatUsd(n(a.close))} · 계산 기간 일봉 {a.bars_used}개 (저장 {a.bars_stored}개){" "}
-          {data.held ? <Badge tone="info">보유</Badge> : <Badge>미보유</Badge>}
-          {data.fetch && <span className="muted"> · 마지막 조회 {formatDateTime(data.fetch.fetched_at)}</span>}
-          {averageCost && <span> · 평단가 {formatUsd(n(averageCost))}</span>}
-        </p>
-        {a.warnings.map((w) => (
-          <Notice key={w} tone="warn">{WARNING_LABEL[w] ?? w}</Notice>
-        ))}
+        <Conclusion
+          headline={headline || `${a.ticker} 종가 흐름`}
+          rows={[
+            ["흐름", trend ? TREND_TEXT[trend] : "판단할 자료가 부족합니다"],
+            ["아래 지지선", levelText(support, "아래")],
+            ["위 저항선", levelText(resistance, "위")],
+          ]}
+          note={(verdict === "buy_candidate" ? "이 매수 규칙은 과거 모의실험에서 SPY 보유보다 수익이 낮았습니다. " : "") + "참고용이며 매매 권고가 아닙니다."}
+        >
+        <Alerts data={data} signal={signal} fetchSpy={fetchSpy} />
         <ResponsiveContainer width="100%" height={260}>
           <LineChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
             <CartesianGrid stroke="var(--border)" vertical={false} />
             <XAxis dataKey="date" tick={{ fontSize: 11 }} minTickGap={40} />
             <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} width={60} />
             <Tooltip formatter={(value: number) => [formatUsd(value), "종가"]} labelFormatter={(label: string) => `거래일 ${label}`} />
+            {([["지지", support, COLOR.support], ["저항", resistance, COLOR.resistance]] as const).map(([name, level, color]) => level && (
+              <ReferenceLine
+                key={name}
+                y={n(level.price)}
+                stroke={color}
+                strokeDasharray="4 4"
+                ifOverflow="extendDomain"
+                label={{ value: `${name} ${formatUsd(n(level.price))}`, position: name === "지지" ? "insideBottomRight" : "insideTopRight", fill: color, fontSize: 11 }}
+              />
+            ))}
             {picked.map((p) =>
               p.type === "line" ? (
                 <ReferenceLine key={p.key} y={p.y} stroke={COLOR[p.kind]} strokeDasharray="4 4" ifOverflow="extendDomain" />
@@ -420,11 +455,14 @@ function Result({ data, averageCost }: { data: ChartResponse; averageCost?: stri
             <Line type="linear" dataKey="close" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
-        <p className="muted small">
-          점 위에 마우스를 올리면 거래일과 종가가 나옵니다. 아래 지지·저항 표의 행을 누르면 그 가격대가 그래프에 표시됩니다(최대 {MAX_PICKED}개, 다시 누르면 해제).
-        </p>
+        </Conclusion>
       </Card>
 
+      <MoreNumbers>
+      <p className="muted small">
+        계산 기간 일봉 {a.bars_used}개 (저장 {a.bars_stored}개){data.fetch && ` · 마지막 조회 ${formatDateTime(data.fetch.fetched_at)}`} · 지지·저항 표의 행을 누르면 위 그래프에 표시됩니다(최대 {MAX_PICKED}개, 다시 누르면 해제).
+      </p>
+      {signal && <SignalCard data={signal} />}
       <div className="grid-2">
         <Card title="기간별 수익률" extra={<span className="muted small">달력 날짜 기준</span>}>
           <table className="table">
@@ -493,6 +531,7 @@ function Result({ data, averageCost }: { data: ChartResponse; averageCost?: stri
           </tbody>
         </table>
       </Card>
+      </MoreNumbers>
     </>
   );
 }
