@@ -3,6 +3,7 @@ import { ChartResultCard, type ChartToolResult } from "../components/ChartResult
 import { CombinedResultCard, type CombinedToolResult } from "../components/CombinedResultCard";
 import { RebalanceResultCard, type RebalanceToolResult } from "../components/RebalanceResultCard";
 import { StockPriceCard } from "../components/StockPriceCard";
+import { SellReviewCard, type SellReviewToolResult } from "../components/SellReviewCard";
 import { FinancialView } from "../components/FinancialAnalysis";
 import { type ReactNode, useState } from "react";
 import { ApiFailure, api } from "../api/client";
@@ -98,7 +99,7 @@ export default function Chat() {
             ) : m.role === "error" ? (
               <div key={i} className="msg msg-confirm">{m.text}{i === messages.length - 1 && withoutAi}</div>
             ) : (
-              <Answer key={i} response={m.response} retry={i === messages.length - 1 && withoutAi} />
+              <Answer key={i} response={m.response} retry={i === messages.length - 1 && withoutAi} onAsk={(text) => void send(text)} />
             ),
           )}
           {busy && <div className="msg msg-bot muted">요청을 처리하는 중…</div>}
@@ -147,7 +148,7 @@ function AiAnswer({ answer, hasCards }: { answer: ChatAnswer; hasCards: boolean 
   );
 }
 
-function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode }) {
+function Answer({ response, retry, onAsk }: { response: ChatResponse; retry: ReactNode; onAsk: (text: string) => void }) {
   return (
     <div className="msg msg-bot">
       {response.masked_count > 0 && (
@@ -166,7 +167,7 @@ function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode 
           <p style={{ margin: "6px 0 0" }}>{response.text}</p>
         </div>
       )}
-      {response.results.map((r, i) => <ResultCard key={i} result={r} />)}
+      {response.results.map((r, i) => <ResultCard key={i} result={r} onAsk={onAsk} />)}
       {response.pending.map((p) => <PendingAction key={p.action_id} action={p} />)}
       {!response.error && !response.text && !response.answer && !NO_ANSWER[response.stop_reason] && response.results.length === 0 && response.pending.length === 0 && (
         <p className="muted">맞는 기능을 찾지 못했습니다. 예: “내 포트폴리오 평가해줘”, “최근 뉴스 보여줘”</p>
@@ -213,7 +214,7 @@ function RunDetails({ steps }: { steps: ChatStep[] }) {
   );
 }
 
-function ResultCard({ result }: { result: ChatResult | BuyScoreToolResult | ChartToolResult | CombinedToolResult | RebalanceToolResult }) {
+function ResultCard({ result, onAsk }: { result: ChatResult | BuyScoreToolResult | ChartToolResult | CombinedToolResult | RebalanceToolResult | SellReviewToolResult; onAsk: (text: string) => void }) {
   switch (result.kind) {
     case "buy_score":
       return <BuyScoreResultCard data={result.data} />;
@@ -223,6 +224,8 @@ function ResultCard({ result }: { result: ChatResult | BuyScoreToolResult | Char
       return <CombinedResultCard data={result.data} />;
     case "rebalance":
       return <RebalanceResultCard data={result.data} />;
+    case "sell_review":
+      return <SellReviewCard data={result.data} onAsk={onAsk} />;
     case "financials":
     case "financial_report":
       return result.data ? <FinancialView data={result.data} raw={result.kind==="financials"} compact/> : <p>저장된 재무 자료가 없습니다. 종목을 지정해 재무 갱신을 요청하세요.</p>;

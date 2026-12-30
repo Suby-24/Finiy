@@ -27,13 +27,13 @@ from app.schemas.daily_report import (
 from app.schemas.portfolio import ValuationRequest, ValuationResponse
 from app.services.portfolio import calculate_portfolio_valuation
 from app.services.portfolio_report import check_weight_limits, pnl_rate
+from app.services.profit_marks import stage_of
 from app.services.sell_price import recent_support_break, support_judgeable
 from app.services.signal_score import YEAR_BARS
 from app.services.stock_price import last_weekday_before
 
 BENCHMARK = "SPY"
 BAR_FINAL_AT = time(18)  # US/Eastern; not verified against the provider's publishing time
-STAGE_PCT = 50
 MOVE_PCT = Decimal(3)
 MAX_NEWS_TICKERS = 3
 SPLIT_PCT = Decimal(2)
@@ -101,7 +101,7 @@ def _stage(
     """+50% steps, and whether this one is new since the previous report."""
     if pnl is None:
         return None, False
-    stage = int(pnl // STAGE_PCT) if pnl >= STAGE_PCT else 0
+    stage = stage_of(pnl)
     known = (
         previous.stage
         if previous is not None and previous.average_cost == holding.average_cost

@@ -14,8 +14,8 @@ from app.api.chart import record_forward
 from app.config import load_settings
 from app.providers.massive import MassiveClient, ProviderError, ProviderNotConfigured
 from app.schemas.daily_report import DailyReport
-from app.services.daily_report import STAGE_PCT
 from app.services.overview import held_tickers
+from app.services.profit_marks import STAGE_PCT
 from app.services.report_publish import publish_daily_report
 
 

@@ -16,14 +16,18 @@ QUALITY_MIN = 75
 SIGNAL_MISSING = "종목과 SPY의 일봉이 충분한지 확인하세요."  # about the buy signal only
 
 
-def _warnings(years):
+def deterioration(years) -> tuple[str, list[str], list[str]]:
+    """Worsening annual financials: (state, what got worse, what could not be checked).
+
+    "unknown" when nothing got worse but something could not be checked.
+    """
     if len(years) < 2:
-        return ["연간 자료가 2개년 미만이라 재무 악화를 확인할 수 없습니다."]
+        return "unknown", [], ["연간 자료가 2개년 미만이라 재무 악화를 확인할 수 없습니다."]
     current, prior = years[:2]
     days = (date.fromisoformat(current["end"]) - date.fromisoformat(prior["end"])).days
     if not 350 <= days <= 381:
-        return ["연속된 두 회계연도의 자료가 필요합니다."]
-    warnings = []
+        return "unknown", [], ["연속된 두 회계연도의 자료가 필요합니다."]
+    worse, missing = [], []
     for label, values, test in (
         (
             "영업이익",
@@ -33,14 +37,19 @@ def _warnings(years):
         ("FCF", [y["metrics"]["fcf"] for y in years[:2]], lambda now, prev: now < 0 and prev < 0),
     ):
         if None in values:
-            warnings.append(f"{label} 자료가 부족해 악화 여부를 확인할 수 없습니다.")
+            missing.append(f"{label} 자료가 부족해 악화 여부를 확인할 수 없습니다.")
         elif test(*map(Decimal, values)):
-            warnings.append(
+            worse.append(
                 "연간 영업이익이 적자로 전환됐습니다."
                 if label == "영업이익"
                 else "FCF가 2년 연속 음수입니다."
             )
-    return warnings
+    return "hit" if worse else "unknown" if missing else "clear", worse, missing
+
+
+def _warnings(years):
+    _, worse, missing = deterioration(years)
+    return worse + missing
 
 
 def summarize(financial: dict | None, signal: SignalScore | None, filed: str | None, held: bool):

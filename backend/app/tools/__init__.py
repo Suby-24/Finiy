@@ -6,3 +6,4 @@ from app.tools import combined as _combined  # noqa: F401
 from app.tools import finance as _finance  # noqa: F401
 from app.tools import fundamentals as _fundamentals  # noqa: F401
 from app.tools import rebalance as _rebalance  # noqa: F401
+from app.tools import sell as _sell  # noqa: F401

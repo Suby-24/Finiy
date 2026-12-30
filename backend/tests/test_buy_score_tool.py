@@ -1,4 +1,4 @@
-"""Buy score in chat and buy/sell questions: synthetic bars and a fake Gemini, no network."""
+"""Buy score in chat and buy questions: synthetic bars and a fake Gemini, no network."""
 
 import json
 from decimal import Decimal as D

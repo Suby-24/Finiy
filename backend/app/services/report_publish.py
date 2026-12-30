@@ -31,7 +31,8 @@ def report_tickers(held: list[str]) -> list[str]:
     return [BENCHMARK, *(t for t in held if t != BENCHMARK)]
 
 
-def _finished(cfg: Settings, ticker: str) -> list[DailyBar]:
+def load_finished_bars(cfg: Settings, ticker: str) -> list[DailyBar]:
+    """Stored daily bars without one fetched before its own trading day was over."""
     fetch = last_bar_fetch(cfg.market_db, ticker)
     fetched_at = datetime.fromisoformat(fetch["fetched_at"]) if fetch else None
     return finished_bars(load_bars(cfg.market_db, ticker), fetched_at)
@@ -84,10 +85,10 @@ def publish_daily_report(
     def fetch(ticker: str) -> None:
         """force=True: refresh_bars alone would skip a ticker fetched earlier today, even
         if that was before the close."""
-        old = _finished(cfg, ticker)
+        old = load_finished_bars(cfg, ticker)
         refresh_bars(cfg.market_db, ticker, provider, datetime.now(UTC), force=True)
         updated.append(ticker)
-        bars[ticker] = _finished(cfg, ticker)
+        bars[ticker] = load_finished_bars(cfg, ticker)
         if history_changed(old, bars[ticker]):
             splits.add(ticker)
 
@@ -103,7 +104,7 @@ def publish_daily_report(
                     raise ValueError("No finished SPY bar; the report date is unknown")
                 progress({"ticker": ticker, "status": "updated"})
                 continue
-            bars[ticker] = _finished(cfg, ticker)
+            bars[ticker] = load_finished_bars(cfg, ticker)
             day = bars[BENCHMARK][-1].bar_date
             if any(b.bar_date == day for b in bars[ticker]):
                 progress({"ticker": ticker, "status": "skipped"})
