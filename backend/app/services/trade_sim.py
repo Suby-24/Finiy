@@ -177,12 +177,13 @@ class Market:
         return self._sell[key]
 
 
-def simulate(market: Market, config: SimConfig) -> SimResult:
+def simulate(market: Market, config: SimConfig, *, trace: dict | None = None) -> SimResult:
     if len(market.calendar) < 2:
         raise ValueError("Not enough trading days with signals to simulate")
     rate = config.cost_pct / _HUNDRED
     rng = random.Random(config.seed)
     cash = config.initial
+    fees = Decimal(0)
     positions: dict[str, _Position] = {}
     pending_sells: dict[str, str] = {}
     pending_buys: list[tuple[str, date, Decimal, Decimal | None]] = []
@@ -194,9 +195,10 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
     last_day = market.calendar[-1] if market.calendar else None
 
     def close_position(ticker: str, day: date, price: Decimal, reason: str) -> None:
-        nonlocal cash
+        nonlocal cash, fees
         pos = positions.pop(ticker)
         proceeds = pos.shares * price * (1 - rate)
+        fees += pos.shares * price * rate
         cash += proceeds
         trades.append(
             Trade(
@@ -226,6 +228,7 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             if spend <= 0:
                 continue
             price = market.bars[ticker][i].open
+            fees += spend * rate
             cash -= spend
             positions[ticker] = _Position(
                 shares=spend * (1 - rate) / price,
@@ -356,6 +359,8 @@ def simulate(market: Market, config: SimConfig) -> SimResult:
             close_position(ticker, last_day, positions[ticker].last_close, "open_at_end")
         # Match final equity after liquidation costs without adding a trading day.
         curve[-1] = (last_day, cash)
+    if trace is not None:
+        trace.update(curve=curve, exposure=exposure, fees=fees)
     return _result(market, config, cash, curve, exposure, trades)
 
 
