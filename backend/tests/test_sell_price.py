@@ -5,7 +5,13 @@ from decimal import Decimal as D
 import pytest
 
 from app.services.chart_indicators import sma
-from app.services.sell_price import recent_support_break, review_price, sell_prices, sell_score_at
+from app.services.sell_price import (
+    recent_support_break,
+    review_price,
+    sell_prices,
+    sell_score_at,
+    support_judgeable,
+)
 from app.services.signal_score import score_signal
 from tests.test_signal_score import START, make_bars, wave
 
@@ -160,3 +166,11 @@ def test_support_break_reports_the_latest() -> None:
     bars = _flat_with_dip({257: "89", 259: "88"})
     brk = recent_support_break(bars)
     assert brk is not None and brk.break_date == bars[259].bar_date and brk.close == D("88.00")
+
+
+def test_support_judgeable_tells_no_break_from_no_judgement() -> None:
+    clear = _flat_with_dip({})
+    assert recent_support_break(clear) is None and support_judgeable(clear)
+    no_support = _flat_with_dip({100: "100", 150: "100"})
+    assert recent_support_break(no_support) is None and not support_judgeable(no_support)
+    assert not support_judgeable(_flat_with_dip({}, n=252))

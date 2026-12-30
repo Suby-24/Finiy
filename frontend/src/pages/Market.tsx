@@ -8,7 +8,7 @@ import { formatDateTime, formatSignedPct, formatSignedUsd, formatUsd, n, pnlTone
 const SOURCE = { massive: ["Massive", "neutral"], manual: ["수동 입력", "warn"], demo: ["데모", "info"] } as const;
 const LOG_LABEL = { price: "가격 갱신", news: "뉴스 갱신", manual: "직접 입력", demo: "데모 데이터", bars: "일봉 조회" } as const;
 
-function refreshBlocked(status?: Status): string | null {
+export function refreshBlocked(status?: Status): string | null {
   if (!status) return "연결 확인 중";
   if (status.demo) return "데모 모드에서는 외부 갱신을 하지 않습니다.";
   if (!status.massive_key_configured) return "MASSIVE_API_KEY가 설정되지 않았습니다. 무료 키를 발급해 환경변수로 지정한 뒤 다시 실행하세요.";

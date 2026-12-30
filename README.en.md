@@ -19,6 +19,7 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | Feature | What it does |
 |---|---|
 | 📊 **Asset dashboard** | See value, gain/loss, and weights at a glance |
+| 🗓️ **Daily report** | On request, summarize the latest US trading day: asset change, impact per holding, and gains compared with their peak |
 | ✏️ **Balance management** | Import from CSV and review changes before saving |
 | ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
 | 📰 **Prices and news** | Look up prices and news for holdings |

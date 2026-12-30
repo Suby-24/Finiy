@@ -46,6 +46,11 @@ class Settings:
         """Validation runs and forward records: user results, kept apart from the cache."""
         return self.data_dir / "signal.sqlite3"
 
+    @property
+    def report_db(self) -> Path:
+        """Saved daily reports: personal amounts, kept apart from the cache."""
+        return self.data_dir / "reports.sqlite3"
+
 
 def load_settings() -> Settings:
     demo = os.environ.get("FINIY_DEMO", "") == "1"

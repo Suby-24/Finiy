@@ -108,6 +108,7 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 - `backend/app/api/`: `security.py`(Host·Origin·JSON 검사), `previews.py`(서버 보관 1회용 미리보기), `jobs.py`(요청 시 1개씩 실행하는 갱신 작업), 라우터 `status`·`balance`·`market`·`limits`·`refresh`.
 - `backend/app/services/limits_store.py`: 비중 상한을 잔고 DB `weight_limits` 테이블에 저장. 변경은 확인·백업 후.
 - `backend/app/demo.py`와 `scripts/dev.sh --demo`: 임시 폴더 합성 데이터. `data/private`에는 쓰지 않는다.
+- 데일리 리포트: `services/daily_report.py`(기준일·계산, 외부 연결 없음), `services/report_store.py`(`reports.sqlite3`), `services/report_publish.py`(받기·계산·저장), `api/reports.py`(발행 작업과 조회), `report_cli.py`(예약 실행용, 비율만 출력), 화면 `pages/DailyReport.tsx`. SPY 일봉을 거래일 달력으로 쓴다. 규칙은 `docs/done/daily-report-draft.md`.
 - `frontend/src/api/`: fetch 클라이언트·타입·`useApi`. 화면은 계산하지 않고 백엔드 값을 표시만 한다.
 - 상세: `docs/done/screen-api-draft.md`.
 

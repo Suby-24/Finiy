@@ -172,10 +172,11 @@ export interface LogEntry {
 
 export interface Job {
   id: string;
-  kind: "price" | "news" | "bars" | "financial";
+  kind: "price" | "news" | "bars" | "financial" | "daily_report";
   status: "running" | "succeeded" | "failed";
   done: number;
   total: number;
+  result?: { report_date?: string } | null;
   error: string | null;
 }
 
@@ -458,4 +459,59 @@ export interface CombinedReport {
   position: "above" | "inside" | "below" | null;
   price_score: string | null;
   warnings: string[];
+}
+
+export interface DailyReportHolding {
+  ticker: string;
+  average_cost: Dec;
+  close: Dec | null;
+  change_pct: Dec | null;
+  impact: Dec | null;
+  impact_pct: Dec | null;
+  pnl_pct: Dec | null;
+  peak_close: Dec | null;
+  peak_date: string | null;
+  peak_pnl_pct: Dec | null;
+  from_peak_pct: Dec | null;
+  peak_bars: number;
+  stage: number | null;
+  stage_new: boolean;
+  reason: "no_report_bar" | "no_previous_bar" | null;
+}
+
+export interface DailyReportCheck {
+  kind: "limit" | "support" | "data";
+  ticker: string | null;
+  state: "hit" | "unknown";
+  reason: string | null;
+  weight_pct: Dec | null;
+  limit_pct: Dec | null;
+  break_date: string | null;
+  support: Dec | null;
+  close: Dec | null;
+  last_bar: string | null;
+  fetch_error: "rate_limited" | "provider_error" | null;
+}
+
+export interface DailyReport {
+  version: 1;
+  report_date: string;
+  previous_date: string | null;
+  status: "complete" | "partial";
+  balance_date: string;
+  summary: string;
+  change: {
+    total: Dec | null;
+    amount: Dec | null;
+    pct: Dec | null;
+    spy_pct: Dec | null;
+    vs_spy: Dec | null;
+    covered: number;
+    holdings: number;
+  };
+  holdings: DailyReportHolding[];
+  checks: DailyReportCheck[];
+  news: { ticker: string; failed: boolean; items: { title: string; publisher: string | null; url: string; published_at: string }[] }[];
+  notes: string[];
+  split_tickers: string[];
 }

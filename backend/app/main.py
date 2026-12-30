@@ -14,6 +14,7 @@ from app.api import (
     market,
     rebalance,
     refresh,
+    reports,
     signal,
     status,
 )
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(financials.router)
     app.include_router(chart.router)
     app.include_router(signal.router)
+    app.include_router(reports.router)
     return app
 
 

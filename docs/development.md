@@ -190,6 +190,14 @@ python -m ruff format --check backend
 
 각 단계의 세부 설계는 구현 전에 사용자에게 확인받습니다. 계획과 단계별 진행 상태는 `docs/architecture.md`를 참고하세요.
 
+## 데일리 리포트
+
+- 왼쪽 메뉴의 데일리 리포트에서 발행합니다. `POST /api/reports/daily`가 SPY와 보유 종목의 일봉, 3% 이상 움직인 종목 최대 3개의 뉴스를 Massive에서 받아 계산하고 저장합니다. 티커와 조회 기간만 보내며 AI는 쓰지 않습니다. 데모 모드에서는 발행할 수 없습니다.
+- `GET /api/reports/daily`는 목록, `GET /api/reports/daily/{날짜}`는 저장된 리포트를 돌려줍니다.
+- 리포트는 `data/private/reports.sqlite3`에 거래일마다 하나씩 남습니다. **총자산과 종목별 금액이 들어 있는 로컬 전용 파일**이며 잔고 백업에는 포함되지 않습니다.
+- `scripts/daily-report.sh`는 서버 없이 발행하고 종목명과 비율만 출력합니다. Claude 예약 작업용이며 금액, 수량, 평단가는 출력하지 않습니다. Massive에 연결합니다.
+- 지금 잔고를 직전 거래일에도 갖고 있었다고 가정합니다. 계산 기준은 [설계 문서](done/daily-report-draft.md)에 있습니다.
+
 ## SEC 연간 재무 분석
 
 로컬 환경변수 `SEC_CONTACT_EMAIL`에 SEC 자동 요청용 연락 이메일을 설정한다. 프로젝트 루트의 개인 `.env`를 쓰는 경우 `set -a && source .env && set +a && scripts/dev.sh`로 시작한다. 이메일은 SEC 요청의 User-Agent에 쓰인다. 설정 파일과 DB는 Git에 올리지 않는다.

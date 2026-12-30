@@ -5,6 +5,7 @@ import Sidebar, { type PageId, PAGES } from "./components/Sidebar";
 import Analysis from "./pages/Analysis";
 import Balance from "./pages/Balance";
 import Chat from "./pages/Chat";
+import DailyReport from "./pages/DailyReport";
 import Dashboard from "./pages/Dashboard";
 import Market from "./pages/Market";
 
@@ -34,6 +35,7 @@ export default function App() {
         )}
         {status.error && <div className="notice notice-bad">{status.error.message}</div>}
         {page === "dashboard" && <Dashboard />}
+        {page === "report" && <DailyReport status={status.data} />}
         {page === "balance" && <Balance />}
         {page === "market" && <Market status={status.data} />}
         {page === "analysis" && <Analysis status={status.data} />}

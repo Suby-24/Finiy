@@ -15,7 +15,7 @@ docs/done/sell-price-draft.md (AI-recommended design, user instruction 2026-12-1
 Prices 2 decimals, percents 2 decimals, ROUND_HALF_UP. Results of user rules, not advice.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, localcontext
 
 from app.schemas.chart import DailyBar
@@ -129,22 +129,31 @@ def sell_prices(bars: Sequence[DailyBar], average_cost: Decimal | None) -> SellP
     )
 
 
+def _judged_days(bars: Sequence[DailyBar]) -> Iterator[tuple[DailyBar, Decimal]]:
+    """Each of the last 5 bars, latest first, that has a support seen the day before."""
+    for j in range(len(bars) - 1, max(len(bars) - BREAK_LOOKBACK, YEAR_BARS) - 1, -1):
+        before = bars[j - YEAR_BARS : j]
+        supports = swing_levels(before, before[-1].close).supports
+        if supports:
+            yield bars[j], supports[0].price
+
+
+def support_judgeable(bars: Sequence[DailyBar]) -> bool:
+    """False when `recent_support_break` returns None because no day could be judged."""
+    return next(_judged_days(bars), None) is not None
+
+
 def recent_support_break(bars: Sequence[DailyBar]) -> SupportBreak | None:
     """Most recent close in the last 5 bars below the support seen the day before.
 
     `bars` oldest first.
     """
-    for j in range(len(bars) - 1, max(len(bars) - BREAK_LOOKBACK, YEAR_BARS) - 1, -1):
-        before = bars[j - YEAR_BARS : j]
-        supports = swing_levels(before, before[-1].close).supports
-        if not supports:
-            continue
-        support, close = supports[0].price, bars[j].close
-        if close < support:
+    for bar, support in _judged_days(bars):
+        if bar.close < support:
             return SupportBreak(
-                break_date=bars[j].bar_date,
+                break_date=bar.bar_date,
                 support=_q(support),
-                close=_q(close),
-                below_pct=_pct(close, support),
+                close=_q(bar.close),
+                below_pct=_pct(bar.close, support),
             )
     return None

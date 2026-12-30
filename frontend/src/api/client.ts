@@ -1,5 +1,6 @@
 import type {
   CombinedReport,
+  DailyReport,
   FinancialReport,
   ChartPeriod,
   ChartResponse,
@@ -100,5 +101,8 @@ export const api = {
   refreshChart: (ticker: string) => request<{ job: Job }>("POST", `/api/chart/${encodeURIComponent(ticker)}/refresh`, {}),
   signal: (ticker: string) => request<SignalResponse>("GET", `/api/signal/${encodeURIComponent(ticker)}`),
   refreshManyBars: (tickers: string[]) => request<{ job: Job }>("POST", "/api/signal/bars/refresh", { tickers }),
+  dailyReports: () => request<{ reports: { report_date: string; status: DailyReport["status"]; updated_at: string }[] }>("GET", "/api/reports/daily"),
+  dailyReport: (day: string) => request<{ report: DailyReport }>("GET", `/api/reports/daily/${encodeURIComponent(day)}`),
+  publishDailyReport: () => request<{ job: Job }>("POST", "/api/reports/daily", {}),
   job: (id: string) => request<{ job: Job }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
 };
