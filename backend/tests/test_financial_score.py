@@ -264,7 +264,9 @@ def test_report_api_and_chat(tmp_path, monkeypatch):
         api,
         FakeGemini(
             {"steps": [call("get_financial_report", ticker="ABC")]},
+            {"steps": []},
             {"steps": [call("get_financial_report", ticker="ABC")]},
+            {"steps": []},
         ),
     )
     assert chat(api, "ABC 재무 분석").json()["results"][0]["data"]["score"] == result

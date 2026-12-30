@@ -26,7 +26,7 @@ Finiy는 이 과정을 이어주는 금융 비서를 만들자는 생각에서 �
 | 💬 **채팅** | 말로 요청하면 맞는 기능을 실행 |
 
 계산과 제안만 하며 투자 권고가 아닙니다. 모든 매매는 사용자가 직접 합니다.
-채팅의 AI(Gemini)는 기능 선택만 맡고, 자산 데이터는 보내지 않습니다.
+채팅의 AI(Gemini)는 기능을 고르고, 회사 재무 질문에는 공개된 SEC 연간 재무를 읽고 답합니다. 자산 데이터, 뉴스, 주가는 보내지 않습니다.
 
 자세한 계산 규칙은 [매수·매도 점수](docs/done/signal-score-draft.md), [비중 조절](docs/done/rebalance-draft.md), [백테스트 검증](docs/done/backtest-validation-draft.md) 문서에 있습니다.
 

@@ -1,3 +1,4 @@
+from app.agent.digest import ratios_digest, statements_digest
 from app.schemas.financials import Company
 from app.services.financial_report import report
 from app.tools.registry import ToolSpec, register
@@ -14,19 +15,24 @@ def analysis(cfg, args):
 register(
     ToolSpec(
         "get_financials",
-        "Show local annual 10-K financial statements for one explicit ticker.",
+        "Annual 10-K statement amounts for one ticker: revenue, gross profit, research expense, "
+        "operating and net income, EPS, cash flow, capex, assets, liabilities and equity, "
+        "each with its change from the year before, plus operating costs other than research.",
         Company,
         "read",
         statements,
+        statements_digest,
     )
 )
 register(
     ToolSpec(
         "get_financial_report",
-        "Show cached fundamental ratios and growth summary for one explicit ticker.",
+        "Annual ratios for one ticker: revenue, operating income and EPS growth, operating "
+        "margin, ROE, ROA, debt and current ratios, free cash flow and its margin.",
         Company,
         "read",
         analysis,
+        ratios_digest,
     )
 )
 register(

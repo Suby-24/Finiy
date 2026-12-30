@@ -16,7 +16,7 @@ from app.services.market_cache import initialize_market_db
 from app.tools.registry import ToolArgsError, get_tool, validate_args
 from tests.api_helpers import ApiClient
 from tests.test_api_chart import synthetic_bars
-from tests.test_chat import FakeGemini, call, chat, use
+from tests.test_chat import FakeGemini, asked, call, chat, use
 
 BALANCE = {
     "currency": "USD",
@@ -128,7 +128,7 @@ def test_chat_shows_the_chart_without_sending_it(api) -> None:
     second = chat(api, "분석 화면 열어줘").json()
     assert second["results"][0]["data"]["screen"] == "analysis"
     sent = json.dumps(fake.sent, ensure_ascii=False)
-    assert "get_chart_analysis" in fake.sent[1]["input"]  # history keeps the tool name only
+    assert "get_chart_analysis" in asked(fake.sent[1])  # history keeps the tool name only
     values = [analysis["close"], result["data"]["support_break"]["support"]]
     values += [level["price"] for level in analysis["swing"]["resistances"]]
     assert len(values) > 2 and not any(value in sent for value in values)

@@ -142,6 +142,7 @@ def test_chat_confirmation(tmp_path, monkeypatch):
                     call("get_financials", ticker="ABC"),
                 ]
             },
+            {"steps": []},
         ),
     )
     pending = chat(api, "ABC 재무 갱신").json()["pending"][0]

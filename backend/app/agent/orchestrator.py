@@ -1,9 +1,8 @@
-"""Chat orchestrator: a fixed rule or Gemini picks tools; the app validates and runs them locally.
+"""Chat orchestrator: a fixed rule handles common requests, the agent loop the rest.
 
-Common requests are matched by rules without any call (quick_route.py). For the rest Gemini sees
-masked text and never receives asset data or tool results (user decision for the free tier). One
-Gemini call per message plus at most one on the fallback model, at most MAX_TOOL_CALLS tools,
-external tools wait for the user's confirmation. See docs/done/chat-reliability-draft.md.
+Rules need no AI call (quick_route.py). Otherwise Gemini sees masked text and picks tools; the app
+validates and runs them locally (loop.py). Only public SEC figures go back to Gemini, never asset
+data, prices, news or charts. External tools wait for the user's confirmation.
 """
 
 import os
@@ -14,43 +13,47 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.agent.loop import Loop
 from app.agent.masking import mask_numbers
 from app.agent.quick_route import route
 from app.agent.run_log import add_run, count_gemini_calls_since
 from app.config import Settings
-from app.providers.gemini import (
-    Choice,
-    GeminiClient,
-    GeminiError,
-    GeminiRateLimited,
-    GeminiUnavailable,
-    ToolCall,
-)
-from app.tools.registry import ToolArgsError, declarations, get_tool, validate_args
+from app.providers.gemini import GeminiClient, ToolCall
 
 MAX_MESSAGE_CHARS = 500
-MAX_TOOL_CALLS = 3
 HISTORY_SIZE = 3
 DAILY_LIMIT_ENV = "FINIY_GEMINI_DAILY_LIMIT"
 DEFAULT_DAILY_LIMIT = 100
 
 SYSTEM_INSTRUCTION = (
-    "You route requests for Finiy, a local personal finance app for US stocks/ETFs and USD cash. "
-    "Choose the tool(s) that answer the user's request. You never see the user's data or tool "
-    "results; the app shows them. Call at most 3 tools. Chat cannot change data: to change "
-    "holdings, cash or weight limits, or to enter a price manually, call open_screen. Call "
+    "You are the assistant of Finiy, a local personal finance app for US stocks/ETFs and USD cash. "
+    "Choose the tool(s) that answer the user's request. "
+    "get_financial_report and get_financials return a company's annual SEC figures to you. Every "
+    "other tool only shows its result on the user's screen; you never see it. "
+    "For questions about a company's financials, start with get_financial_report. For amounts, and "
+    "always for a question about why something changed, also call get_financials. Compare at most "
+    "3 companies, and "
+    "call every company you need in your first step. Stop calling tools once you can answer. "
+    "When you answer from returned figures: write Korean, at most 4 sentences. Copy numbers with "
+    "their units exactly as returned; do not round, convert or calculate new ones. Name the fiscal "
+    "year of each number. Use only the returned figures, not outside knowledge. For a trend, say "
+    "first whether it rose or fell. "
+    "For a question about why something changed, use the changes under 전년 대비 증감 for the year "
+    "asked about, or the latest year if none is named. Operating income is gross profit minus "
+    "연구개발비 minus 그 밖의 영업비용 (all other operating costs; the figures do not show which "
+    "ones); FCF is operating cash flow minus capex. State plainly which items moved the result "
+    "most, with their changes. An item that pushed the other way is not a cause: set it apart with "
+    "a word like 그럼에도. Then, only if part of the change is still unexplained, say which part. "
+    "In 전년 대비 증감, + means rose and - means fell: write the direction as a word and drop the "
+    "sign, as in 3.0억 달러 줄었습니다. If the user did not ask why, do not comment on causes. "
+    "If a company has status no_data, you may call refresh_financials for it. Otherwise call "
     "refresh_prices, refresh_financials or refresh_news only for explicit refresh requests. "
-    "For SEC tools require a single ticker specified in the request. Never "
+    "Chat cannot change data: to change holdings, cash or weight limits, or to enter a price "
+    "manually, call open_screen. For SEC tools use only companies named in the request. Never "
     "recommend buying or selling specific securities. If no tool fits, reply briefly in Korean "
     "(at most 3 sentences) without inventing numbers. Tokens like [금액], [수량], [비율], "
     "[숫자] are numbers the app hid for privacy."
 )
-
-EXTERNAL_LABEL = {
-    "refresh_financials": "재무 갱신 (SEC에 기업 식별자와 설정된 연락처 전송)",
-    "refresh_prices": "가격 갱신 (외부 연결: Massive, 티커만 전송)",
-    "refresh_news": "뉴스 갱신 (외부 연결: Massive, 티커·기간만 전송)",
-}
 
 
 class ChatLimitReached(RuntimeError):
@@ -84,102 +87,6 @@ def compose_input(history: deque, masked: str) -> str:
     return "\n".join(lines)
 
 
-def _choose(
-    client: GeminiClient, text: str, calls_left: int
-) -> tuple[Choice, str, int, list[dict], str | None]:
-    """Ask the model, then the fallback model once if the failure looks temporary.
-
-    Returns (choice, last model, number of calls, steps, error for the user).
-    """
-    steps: list[dict] = []
-    calls = 0
-    note = ""
-    while True:
-        calls += 1
-        try:
-            choice = client.choose(SYSTEM_INSTRUCTION, text, declarations())
-        except GeminiError as failure:
-            steps.append(
-                {
-                    "label": f"요청 해석 ({client.model}{note})",
-                    "status": "failed",
-                    "detail": str(failure),
-                }
-            )
-            temporary = isinstance(failure, GeminiUnavailable | GeminiRateLimited)
-            other = client.fallback() if temporary and calls < calls_left else None
-            if other is not None:
-                client, note = other, ", 대체 모델"
-                continue
-            if isinstance(failure, GeminiRateLimited):
-                error = "Gemini 무료 한도에 도달했습니다. 잠시 후 다시 시도하세요."
-            elif temporary:
-                error = f"지금 AI 모델이 응답하지 않습니다. ({failure})"
-            else:
-                error = f"Gemini 호출 실패: {failure}"
-            return Choice(calls=[], text=None), client.model, calls, steps, error
-        steps.append({"label": f"요청 해석 ({client.model}{note})", "status": "done"})
-        return choice, client.model, calls, steps, None
-
-
-def _run_calls(
-    cfg: Settings, calls: list[ToolCall], put_pending: Callable[[tuple[str, dict]], str]
-) -> tuple[list[str], list[dict], list[dict], list[dict]]:
-    """Validate and run proposed tools: (chosen names, steps, results, pending actions)."""
-    chosen: list[str] = []
-    steps: list[dict] = []
-    results: list[dict] = []
-    pending: list[dict] = []
-    if len(calls) > MAX_TOOL_CALLS:
-        steps.append(
-            {
-                "label": f"도구 호출 {len(calls) - MAX_TOOL_CALLS}개는 한도 초과로 무시",
-                "status": "skipped",
-            }
-        )
-        calls = calls[:MAX_TOOL_CALLS]
-    for call in calls:
-        spec = get_tool(call.name)
-        if spec is None:
-            steps.append({"label": f"알 수 없는 도구 거부: {call.name[:40]}", "status": "rejected"})
-            continue
-        try:
-            args = validate_args(spec, call.arguments)
-        except ToolArgsError as failure:
-            steps.append(
-                {"label": f"{spec.name} 인자 오류", "status": "rejected", "detail": str(failure)}
-            )
-            continue
-        chosen.append(spec.name)
-        if spec.permission == "external":
-            action_id = put_pending((spec.name, args.model_dump()))
-            pending.append(
-                {
-                    "action_id": action_id,
-                    "tool": spec.name,
-                    "args": args.model_dump(),
-                    "label": EXTERNAL_LABEL[spec.name]
-                    + (" · " + args.ticker if spec.name == "refresh_financials" else ""),
-                }
-            )
-            steps.append({"label": f"{spec.name}: 사용자 확인 대기", "status": "pending"})
-            continue
-        try:
-            result = spec.run(cfg, args)
-        except Exception as failure:  # report the tool failure; never crash the chat
-            steps.append(
-                {
-                    "label": f"{spec.name} 실행 실패",
-                    "status": "failed",
-                    "detail": f"{type(failure).__name__}: {failure}",
-                }
-            )
-            continue
-        results.append({"tool": spec.name, **result})
-        steps.append({"label": f"{spec.name} 실행 (로컬)", "status": "done"})
-    return chosen, steps, results, pending
-
-
 def handle_message(
     cfg: Settings,
     message: str,
@@ -201,11 +108,11 @@ def handle_message(
         raise ValueError(f"Message is longer than {MAX_MESSAGE_CHARS} characters")
 
     masked, masked_count = mask_numbers(message)
-    steps: list[dict] = []
+    loop = Loop(cfg, put_pending)
     rule = route(message)
     if rule is not None:  # nothing is sent; works without a key and past the daily cap
-        choice, model, gemini_calls, error = Choice([ToolCall(*rule)], None), None, 0, None
-        steps.append({"label": "정해진 요청으로 바로 처리 (AI 호출 없음)", "status": "done"})
+        steps = [{"label": "정해진 요청으로 바로 처리 (AI 호출 없음)", "status": "done"}]
+        out = loop.run_rule(ToolCall(*rule))
         sent_text, masked_count = None, 0
     else:
         limit = daily_limit()
@@ -213,20 +120,21 @@ def handle_message(
         if calls_left <= 0:
             raise ChatLimitReached(f"Daily chat limit reached ({limit} Gemini calls)")
         client = client_factory()  # GeminiNotConfigured propagates before anything is sent
+        steps = []
         if masked_count:
             steps.append({"label": f"숫자 {masked_count}개를 가리고 전송", "status": "done"})
-        choice, model, gemini_calls, tried, error = _choose(
-            client, compose_input(history, masked), calls_left
+        out = loop.run(
+            client, SYSTEM_INSTRUCTION, compose_input(history, masked), masked, calls_left
         )
-        steps += tried
         sent_text = masked
 
-    chosen, ran, results, pending = _run_calls(cfg, choice.calls, put_pending)
-    steps += ran
-    text = choice.text if choice.text and not results and not pending else None
-    if error is None:
-        history.append((masked, chosen))
-    status = "failed" if error else ("answered" if results or pending or text else "no_action")
+    if out.error is None:
+        history.append((masked, out.chosen))
+    if out.error:
+        status = "failed"
+    else:
+        answered = out.results or out.pending or out.text or out.answer
+        status = "answered" if answered else "no_action"
     run_id = secrets.token_urlsafe(12)
     add_run(
         runs_db(cfg),
@@ -236,24 +144,29 @@ def handle_message(
             "original_text": message,
             "sent_text": sent_text,
             "masked": masked_count,
-            "model": model,
-            "gemini_called": gemini_calls,
+            "model": out.model,
+            "gemini_called": out.model_calls,
             "status": status,
-            "tools": chosen,
-            "error": error,
+            "tools": out.chosen,
+            "error": out.error,
             "duration_ms": int((time.monotonic() - started) * 1000),
+            "stop_reason": out.stop_reason,
         },
+        out.log,
     )
     return {
         "run_id": run_id,
         "sent_text": sent_text,
         "masked_count": masked_count,
-        "model": model,
-        "steps": steps,
-        "results": results,
-        "pending": pending,
-        "text": text,
-        "error": error,
+        "model": out.model,
+        "steps": steps + out.steps,
+        "results": out.results,
+        "pending": out.pending,
+        "text": out.text,
+        "answer": out.answer,
+        "stop_reason": out.stop_reason,
+        "gemini_calls": out.model_calls,
+        "error": out.error,
     }
 
 

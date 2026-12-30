@@ -89,6 +89,7 @@ def test_combined_without_data_and_in_demo_mode(tmp_path, api) -> None:
 
 
 def test_combined_rejects_a_bad_ticker(api) -> None:
-    use(api, FakeGemini({"steps": [call("get_combined_analysis", ticker="not a ticker")]}))
+    bad = {"steps": [call("get_combined_analysis", ticker="not a ticker")]}
+    use(api, FakeGemini(bad, {"steps": []}))
     body = chat(api, "이 회사 종합해서 봐줘").json()
-    assert body["results"] == [] and body["steps"][-1]["status"] == "rejected"
+    assert body["results"] == [] and "rejected" in [s["status"] for s in body["steps"]]

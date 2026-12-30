@@ -178,7 +178,19 @@ export interface ChatStep {
   label: string;
   status: "done" | "failed" | "rejected" | "skipped" | "pending";
   detail?: string;
+  sent?: string; // new text that went to Gemini because of this step
 }
+
+/** Written by Gemini from SEC figures; "hidden" when a number or unit was not in them. */
+export interface ChatAnswer {
+  status: "ok" | "hidden";
+  text: string | null;
+  sources: { ticker: string; period_end: string }[]; // empty: no stored filings were found
+}
+
+export type ChatStopReason =
+  | "done" | "rule" | "waiting_for_user" | "answer_hidden" | "no_answer"
+  | "call_limit" | "daily_limit" | "time_limit" | "model_error";
 
 // Own unvalidated yardstick (docs/done/financial-score-draft.md); not a fair value or a signal.
 export interface FinancialAxis {
@@ -230,7 +242,10 @@ export interface ChatResponse {
   steps: ChatStep[];
   results: ChatResult[];
   pending: { action_id: string; tool: string; args: Record<string, unknown>; label: string }[];
-  text: string | null;
+  text: string | null; // a general reply, not based on data
+  answer: ChatAnswer | null;
+  stop_reason: ChatStopReason;
+  gemini_calls: number;
   error: string | null;
 }
 

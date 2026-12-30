@@ -4,7 +4,7 @@ import { RebalanceResultCard, type RebalanceToolResult } from "../components/Reb
 import { FinancialView } from "../components/FinancialAnalysis";
 import { type ReactNode, useState } from "react";
 import { ApiFailure, api } from "../api/client";
-import type { ChatResponse, ChatResult, ChatStep, Job } from "../api/types";
+import type { ChatAnswer, ChatResponse, ChatResult, ChatStep, ChatStopReason, Job } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
 import { Badge, Card, Notice, PageHeader } from "../components/ui";
 import { formatDateTime, formatPct, formatSignedPct, formatSignedUsd, formatUsd, n, pnlTone } from "../lib/format";
@@ -20,6 +20,13 @@ const REASON_LABEL: Record<string, string> = {
   edit_limits: "비중 상한 변경은 대시보드 아래 '비중 상한 설정'에서 확인 후 저장하세요.",
   manual_price: "가격 직접 입력은 가격 화면에서 할 수 있습니다.",
   view: "",
+};
+// Why there are cards but no AI answer. Other reasons need no explanation.
+const NO_ANSWER: Partial<Record<ChatStopReason, string>> = {
+  no_answer: "AI가 답변을 쓰지 않았습니다.",
+  call_limit: "이번 요청의 AI 호출 한도에 도달해 답변을 받지 못했습니다.",
+  daily_limit: "오늘의 AI 호출 한도에 도달해 답변을 받지 못했습니다.",
+  time_limit: "시간이 오래 걸려 답변을 받기 전에 멈췄습니다.",
 };
 
 export default function Chat() {
@@ -70,7 +77,7 @@ export default function Chat() {
     <>
       <PageHeader
         title="채팅"
-        subtitle="정해진 요청은 AI 없이 바로 처리하고, 나머지는 Gemini(무료)가 실행할 도구만 고릅니다. 자산 수치와 결과는 Gemini로 보내지 않습니다."
+        subtitle="정해진 요청은 AI 없이 바로 처리하고, 나머지는 Gemini(무료)가 기능을 고릅니다. 회사 재무 질문에는 공개된 SEC 연간 재무를 Gemini에 보내 답을 받습니다. 저장된 자산, 뉴스, 주가, 차트는 보내지 않습니다."
         actions={s && <Badge tone="info">{s.model} · 오늘 {s.used_today}/{s.daily_limit}</Badge>}
       />
       {aiOff && <Notice tone="warn">{aiOff} 정해진 요청은 계속 쓸 수 있습니다.</Notice>}
@@ -80,7 +87,7 @@ export default function Chat() {
             <div className="muted">
               <p>예시 요청</p>
               {chips(aiOff ? quick : [...quick, "HHI가 뭐야?"])}
-              <p className="small">금액·수량 숫자는 자동으로 [금액]·[수량]으로 가려서 보냅니다. Gemini 무료 등급의 입력은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있습니다.</p>
+              <p className="small">문장 속 금액·수량 숫자는 자동으로 [금액]·[수량]으로 가려서 보냅니다. 보낸 내용은 답변 아래 ‘실행 과정’에서 볼 수 있습니다. Gemini 무료 등급의 입력은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있습니다.</p>
             </div>
           )}
           {messages.map((m, i) =>
@@ -116,6 +123,28 @@ export default function Chat() {
   );
 }
 
+function AiAnswer({ answer, hasCards }: { answer: ChatAnswer; hasCards: boolean }) {
+  if (answer.status === "hidden") {
+    return (
+      <Notice tone="warn">
+        자료에서 확인되지 않은 숫자나 단위가 있어 AI 답변을 숨겼습니다.{hasCards && " 아래 카드에서 직접 확인하세요."}
+      </Notice>
+    );
+  }
+  const based = answer.sources.length > 0;
+  return (
+    <div>
+      <Badge tone="info">{based ? "AI가 SEC 연간 재무로 쓴 설명 · 투자 권고 아님" : "AI 답변 · 사용한 재무 자료 없음"}</Badge>
+      <p className="ai-answer">{answer.text}</p>
+      {based && (
+        <div className="msg-sources">
+          최근 결산일: {answer.sources.map((s) => `${s.ticker} ${s.period_end}`).join(", ")} · 숫자와 단위는 자료와 대조했지만 해석은 틀릴 수 있습니다.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode }) {
   return (
     <div className="msg msg-bot">
@@ -123,6 +152,10 @@ function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode 
         <div className="muted small">Gemini로 보낸 문장: “{response.sent_text}”</div>
       )}
       {response.error && <><Notice tone="bad">{response.error}</Notice>{retry}</>}
+      {response.answer && <AiAnswer answer={response.answer} hasCards={response.results.length > 0} />}
+      {!response.answer && NO_ANSWER[response.stop_reason] && (
+        <p className="muted">{NO_ANSWER[response.stop_reason]}{response.results.length > 0 && " 조회한 자료만 표시합니다."}</p>
+      )}
       {response.text && (
         <div>
           <Badge tone="neutral">자산 데이터 미포함 · 일반 답변</Badge>
@@ -131,7 +164,7 @@ function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode 
       )}
       {response.results.map((r, i) => <ResultCard key={i} result={r} />)}
       {response.pending.map((p) => <PendingAction key={p.action_id} action={p} />)}
-      {!response.error && !response.text && response.results.length === 0 && response.pending.length === 0 && (
+      {!response.error && !response.text && !response.answer && !NO_ANSWER[response.stop_reason] && response.results.length === 0 && response.pending.length === 0 && (
         <p className="muted">맞는 기능을 찾지 못했습니다. 예: “내 포트폴리오 평가해줘”, “최근 뉴스 보여줘”</p>
       )}
       <RunDetails steps={response.steps} />
@@ -139,20 +172,39 @@ function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode 
   );
 }
 
+/** Tool results are sent as JSON: indent them, and leave plain text as it is. */
+function readable(sent: string) {
+  try {
+    return JSON.stringify(JSON.parse(sent), null, 2);
+  } catch {
+    return sent;
+  }
+}
+
 function RunDetails({ steps }: { steps: ChatStep[] }) {
+  const sent = steps.filter((s) => s.sent).length;
   const tone = { done: "step-done", pending: "step-running", failed: "step-failed", rejected: "step-failed", skipped: "" } as const;
   return (
     <details className="run-details">
-      <summary>실행 과정 {steps.length}단계</summary>
+      <summary>실행 과정 {steps.length}단계 · {sent ? `Gemini로 보낸 내용 ${sent}건` : "Gemini로 보낸 내용 없음"}</summary>
       <ol className="steps">
         {steps.map((s, i) => (
           <li key={i} className={`step ${tone[s.status]}`}>
             <span className="step-dot" />
             {s.label}
             {s.detail && <span className="step-meta">{s.detail}</span>}
+            {s.sent && (
+              <details className="step-sent">
+                <summary>보낸 내용 보기</summary>
+                <pre>{readable(s.sent)}</pre>
+              </details>
+            )}
           </li>
         ))}
       </ol>
+      {sent > 0 && (
+        <p className="muted small">AI를 다시 부를 때는 앞에서 보낸 내용과 AI의 응답도 함께 보냅니다. 고정된 지시문과 기능 목록은 매번 같아서 여기에 표시하지 않습니다.</p>
+      )}
     </details>
   );
 }

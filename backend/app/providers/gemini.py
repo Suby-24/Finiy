@@ -1,9 +1,9 @@
-"""Gemini API (free tier) REST client for tool selection only.
+"""Gemini API (free tier) REST client: one call at a time, no state kept on the server.
 
-Request/response shapes follow the official Interactions docs read on 2026-11-27
-(aistudio.google.com/docs/function-calling, /docs/api-key). They have NOT been verified with a
-live call yet; `build_request` and `parse_response` are the only places to adjust after the first
-approved call. Standard library only; the key goes in the x-goog-api-key header.
+The caller resends the whole conversation: user input, the model's own steps exactly as received,
+and one function_result per function_call. Shapes were confirmed with live calls on 2026-12-30
+(docs/agent-loop-context-draft.md, section 13). Standard library only; the key goes in the
+x-goog-api-key header.
 """
 
 import json
@@ -17,10 +17,9 @@ API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_KEY_ENV = "GEMINI_API_KEY"
 MODEL_ENV = "GEMINI_MODEL"
 FALLBACK_MODEL_ENV = "GEMINI_FALLBACK_MODEL"
-DEFAULT_MODEL = "gemini-3.6-flash"
-DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"
-# Picking a tool needs little reasoning; the 3.6 Flash default is "medium".
-THINKING_LEVEL = "minimal"
+# gemini-3.6-flash timed out in both live checks on 2026-12-30, so there is no default fallback.
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+THINKING_LEVEL = "low"
 
 
 class GeminiError(RuntimeError):
@@ -43,12 +42,15 @@ class GeminiUnavailable(GeminiError):
 class ToolCall:
     name: str
     arguments: object
+    id: str | None = None
 
 
 @dataclass(frozen=True)
 class Choice:
     calls: list[ToolCall]
     text: str | None
+    # The model's steps as received; they go back unchanged on the next call.
+    steps: list[dict] = field(default_factory=list)
 
 
 # (url, headers, body bytes, timeout) -> (HTTP status, body bytes)
@@ -70,14 +72,33 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float):
         raise GeminiError(f"Network error: {type(error).__name__}") from None
 
 
-def build_request(model: str, system: str, text: str, tools: list[dict]) -> dict:
+def user_input(text: str) -> dict:
+    return {"type": "user_input", "content": [{"type": "text", "text": text}]}
+
+
+def function_result(call: ToolCall, result: dict) -> dict:
+    return {
+        "type": "function_result",
+        "name": call.name,
+        "call_id": call.id,
+        "result": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
+    }
+
+
+def build_request(
+    model: str, system: str, conversation: list[dict], tools: list[dict], final: bool = False
+) -> dict:
+    """`final` forbids tool calls, so the model has to answer."""
+    config = {"thinking_level": THINKING_LEVEL}
+    if final:
+        config["tool_choice"] = "none"
     # The API stores requests by default (1 day on the free tier); store=False opts out.
     return {
         "model": model,
         "system_instruction": system,
-        "input": text,
+        "input": conversation,
         "tools": tools,
-        "generation_config": {"thinking_level": THINKING_LEVEL},
+        "generation_config": config,
         "store": False,
     }
 
@@ -100,7 +121,10 @@ def parse_response(payload: dict) -> Choice:
                     arguments = json.loads(arguments) if arguments.strip() else {}
                 except ValueError:
                     pass  # left as a string; tool validation rejects it
-            calls.append(ToolCall(step["name"], arguments))
+            call_id = step.get("id")
+            calls.append(
+                ToolCall(step["name"], arguments, call_id if isinstance(call_id, str) else None)
+            )
         elif kind in {"text", "model_output"}:
             value = step.get("text")
             if isinstance(value, str) and value.strip():
@@ -109,7 +133,7 @@ def parse_response(payload: dict) -> Choice:
                 if isinstance(part, dict) and isinstance(part.get("text"), str):
                     texts.append(part["text"].strip())
     text = "\n".join(t for t in texts if t) or None
-    return Choice(calls=calls, text=text)
+    return Choice(calls=calls, text=text, steps=[s for s in steps if isinstance(s, dict)])
 
 
 @dataclass
@@ -126,7 +150,7 @@ class GeminiClient:
         if not key:
             raise GeminiNotConfigured(f"Set {API_KEY_ENV} to use chat (free Gemini API key)")
         model = os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
-        fallback = os.environ.get(FALLBACK_MODEL_ENV, DEFAULT_FALLBACK_MODEL).strip()
+        fallback = os.environ.get(FALLBACK_MODEL_ENV, "").strip()
         if fallback == model:
             fallback = ""
         return cls(api_key=key, model=model, fallback_model=fallback or None, **kwargs)
@@ -137,10 +161,21 @@ class GeminiClient:
             return None
         return replace(self, model=self.fallback_model, fallback_model=None)
 
-    def choose(self, system: str, text: str, tools: list[dict]) -> Choice:
-        body = json.dumps(build_request(self.model, system, text, tools)).encode()
+    def choose(
+        self,
+        system: str,
+        conversation: list[dict],
+        tools: list[dict],
+        *,
+        final: bool = False,
+        timeout: float | None = None,
+    ) -> Choice:
+        """`timeout` can only shorten the client's own limit."""
+        request = build_request(self.model, system, conversation, tools, final)
+        body = json.dumps(request).encode()
+        limit = self.timeout if timeout is None else min(self.timeout, timeout)
         headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
-        status, raw = self.http_post(API_URL, headers, body, self.timeout)
+        status, raw = self.http_post(API_URL, headers, body, limit)
         if status == 429:
             raise GeminiRateLimited("Gemini free-tier limit reached (HTTP 429)")
         if status in (401, 403):

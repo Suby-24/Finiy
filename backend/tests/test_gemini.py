@@ -11,8 +11,10 @@ from app.providers.gemini import (
     GeminiNotConfigured,
     GeminiRateLimited,
     GeminiUnavailable,
+    function_result,
     parse_response,
     urllib_post,
+    user_input,
 )
 
 
@@ -31,16 +33,23 @@ def test_request_shape_and_key_in_header_only() -> None:
     client = GeminiClient(
         api_key="k-secret", model="m1", http_post=fake(payload={"steps": []}, calls=calls)
     )
-    client.choose("SYS", "현재 요청: 내 포트폴리오", [{"type": "function", "name": "t"}])
+    client.choose(
+        "SYS", [user_input("현재 요청: 내 포트폴리오")], [{"type": "function", "name": "t"}]
+    )
     url, headers, body = calls[0]
     assert url == API_URL and "k-secret" not in url
     assert headers["x-goog-api-key"] == "k-secret"
     assert body == {
         "model": "m1",
         "system_instruction": "SYS",
-        "input": "현재 요청: 내 포트폴리오",
+        "input": [
+            {
+                "type": "user_input",
+                "content": [{"type": "text", "text": "현재 요청: 내 포트폴리오"}],
+            }
+        ],
         "tools": [{"type": "function", "name": "t"}],
-        "generation_config": {"thinking_level": "minimal"},
+        "generation_config": {"thinking_level": "low"},
         "store": False,
     }
     assert "k-secret" not in repr(client)
@@ -88,7 +97,7 @@ def test_parse_text_only_and_empty() -> None:
 def test_errors(status, payload, error) -> None:
     client = GeminiClient(api_key="k-secret", http_post=fake(status, payload))
     with pytest.raises(error) as info:
-        client.choose("s", "t", [])
+        client.choose("s", [user_input("t")], [])
     assert "k-secret" not in str(info.value)
 
 
@@ -107,9 +116,12 @@ def test_fallback_model_from_env(monkeypatch) -> None:
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
     client = GeminiClient.from_env()
-    assert (client.model, client.fallback().model) == ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+    assert client.model == "gemini-3.5-flash-lite" and client.fallback() is None  # none by default
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "spare")
+    client = GeminiClient.from_env()
+    assert client.fallback().model == "spare"
     assert client.fallback().fallback() is None
-    for off in ("", "gemini-3.6-flash"):  # turned off, or the same model
+    for off in ("", "gemini-3.5-flash-lite"):  # turned off, or the same model
         monkeypatch.setenv("GEMINI_FALLBACK_MODEL", off)
         assert GeminiClient.from_env().fallback() is None
 
@@ -130,3 +142,34 @@ def test_only_timeouts_count_as_temporary(monkeypatch, raised, temporary) -> Non
     with pytest.raises(GeminiError) as info:
         urllib_post("https://example.invalid", {}, b"", 1)
     assert isinstance(info.value, GeminiUnavailable) is temporary
+
+
+def test_steps_go_back_unchanged_with_matching_results() -> None:
+    steps = [
+        {"type": "thought", "signature": "s=="},
+        {"type": "function_call", "id": "c1", "name": "get_financials", "arguments": {}},
+    ]
+    choice = parse_response({"steps": steps})
+    assert choice.steps == steps
+    assert function_result(choice.calls[0], {"status": "ok", "매출": "105.0억 달러"}) == {
+        "type": "function_result",
+        "name": "get_financials",
+        "call_id": "c1",
+        "result": [{"type": "text", "text": '{"status": "ok", "매출": "105.0억 달러"}'}],
+    }
+
+
+def test_final_step_forbids_tools_and_timeout_only_shortens() -> None:
+    seen = []
+
+    def post(url, headers, body, timeout):
+        seen.append((json.loads(body)["generation_config"], timeout))
+        return 200, b"{}"
+
+    client = GeminiClient(api_key="k", http_post=post, timeout=15)
+    client.choose("s", [user_input("t")], [], final=True, timeout=4)
+    client.choose("s", [user_input("t")], [], timeout=50)
+    assert seen == [
+        ({"thinking_level": "low", "tool_choice": "none"}, 4),
+        ({"thinking_level": "low"}, 15),
+    ]

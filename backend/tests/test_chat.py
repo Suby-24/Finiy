@@ -45,6 +45,11 @@ def api(tmp_path: Path) -> ApiClient:
     return ApiClient(settings.data_dir, demo=False)
 
 
+def asked(sent: dict) -> str:
+    """The text of the first user input in one request body."""
+    return sent["input"][0]["content"][0]["text"]
+
+
 def use(api, fake):
     api.app.state.gemini_factory = fake.factory
     return fake
@@ -72,7 +77,7 @@ def test_numbers_masked_before_sending(api) -> None:
     body = chat(api, "현금 $1,500 있고 NVDA 10주 있어. 잔고 보여줘").json()
     assert body["masked_count"] == 2
     assert "[금액]" in body["sent_text"] and "[수량]" in body["sent_text"]
-    sent = fake.sent[0]["input"]
+    sent = asked(fake.sent[0])
     assert "1,500" not in sent and "10주" not in sent
     run = api.get("/api/chat/runs").json()["runs"][0]
     assert run["original_text"].startswith("현금 $1,500")  # original stays local only
@@ -96,7 +101,7 @@ def test_history_contains_masked_text_and_tool_names_only(api) -> None:
     )
     chat(api, "평가해줘 $2,000")
     chat(api, "그럼 뉴스는?")
-    second = fake.sent[1]["input"]
+    second = asked(fake.sent[1])
     assert "평가해줘 [금액] -> get_portfolio_report" in second
     assert "2,000" not in second and "8730" not in second
     assert second.endswith("Current request: 그럼 뉴스는?")
@@ -108,18 +113,18 @@ def test_text_only_answer_returned_as_general(api) -> None:
     assert body["text"] == "가능한 요청 예시를 알려드릴게요." and body["results"] == []
 
 
-def test_unknown_tool_bad_args_and_too_many_calls_rejected(api) -> None:
+def test_unknown_tool_bad_args_and_repeated_calls_rejected(api) -> None:
     calls = [
         call("save_balance", cash="0"),
         call("get_news", days=99),
         call("get_balance"),
         call("get_balance"),
     ]
-    use(api, FakeGemini({"steps": calls}))
+    use(api, FakeGemini({"steps": calls}, {"steps": []}))
     body = chat(api, "다 해줘").json()
     statuses = [s["status"] for s in body["steps"]]
     assert "rejected" in statuses and "skipped" in statuses
-    assert [r["tool"] for r in body["results"]] == ["get_balance"]  # 4th call ignored
+    assert [r["tool"] for r in body["results"]] == ["get_balance"]  # the repeat is not run
 
 
 def test_external_tool_needs_confirmation(api) -> None:
@@ -226,7 +231,7 @@ def test_rule_request_is_kept_as_context_for_the_next_call(api) -> None:
     fake = use(api, FakeGemini({"steps": [call("get_news")]}))
     chat(api, "VOO 차트 보여줘")
     chat(api, "그 종목 소식도")
-    assert "- VOO 차트 보여줘 -> get_chart_analysis" in fake.sent[0]["input"]
+    assert "- VOO 차트 보여줘 -> get_chart_analysis" in asked(fake.sent[0])
 
 
 @pytest.mark.parametrize("failure", [408, 429, 500, 503, GeminiUnavailable("No answer")])
@@ -239,7 +244,7 @@ def test_temporary_failure_uses_the_fallback_once(api, failure) -> None:
     assert [sent["model"] for sent in fake.sent] == ["main", "spare"]
     for sent in fake.sent:
         assert sent["store"] is False
-        assert sent["generation_config"] == {"thinking_level": "minimal"}
+        assert sent["generation_config"] == {"thinking_level": "low"}
         assert "1,500" not in json.dumps(sent, ensure_ascii=False)
     assert api.get("/api/chat/status").json()["used_today"] == 2
 

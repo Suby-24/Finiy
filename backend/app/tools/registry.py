@@ -1,6 +1,7 @@
 """Tool contracts for the chat assistant.
 
-Gemini sees only each tool's name, description and argument schema (fixed text; no user data).
+Gemini sees each tool's name, description and argument schema (fixed text; no user data). It sees
+a result only for tools with a `digest`, and then only the digest (agent/digest.py).
 Arguments it proposes are validated with the Pydantic model before anything runs.
 """
 
@@ -24,6 +25,8 @@ class ToolSpec:
     permission: Permission
     # For read tools: returns the result shown locally. External tools run via confirmed jobs.
     run: Callable[[Settings, Any], dict] | None = None
+    # Public data only: (ticker, result data) -> what Gemini may read before its next step.
+    digest: Callable[[str, dict | None], dict] | None = None
 
 
 class ToolArgsError(ValueError):

@@ -26,7 +26,7 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | 💬 **Chat** | Ask in plain language and the matching feature runs |
 
 Finiy only calculates and suggests; this is not investment advice. The user places all trades.
-The chat AI (Gemini) only selects features, and asset data is never sent to it.
+The chat AI (Gemini) selects features and answers questions about a company's financials from public annual SEC filings. Asset data, news and prices are never sent to it.
 
 Detailed calculation rules are in [buy/sell scores](docs/done/signal-score-draft.md), [weight adjustment](docs/done/rebalance-draft.md), and [backtest validation](docs/done/backtest-validation-draft.md) (written in Korean).
 
