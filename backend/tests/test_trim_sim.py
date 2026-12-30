@@ -1,10 +1,13 @@
 """Trimming comparison on synthetic prices. Expected values are worked out by hand."""
 
+import dataclasses
 from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 
 from app import compare_trim as ct
+from app.schemas.chart import DailyBar
 from app.services import trim_sim as ts
 
 DAY0 = date(2020, 1, 1)
@@ -81,6 +84,74 @@ def test_cap_only_at_month_end():
     assert p.cash[2] == pytest.approx(320 / 1400)
     same_month = [DAY0 + timedelta(days=i) for i in range(4)]
     assert run(window([10, 30, 30, 30], flat, days=same_month), "cap").trades == 0
+
+
+def two_step_window(trend, closes=(10, 30, 30, 30)):
+    flat = [10, 10, 10, 10]
+    w = window(list(closes), flat, flat, flat, flat, days=month_days())
+    first = dataclasses.replace(w.stocks[0], trend=trend)
+    return dataclasses.replace(w, stocks=[first, *w.stocks[1:]])
+
+
+def test_two_step_limit_depends_on_the_trend_that_day():
+    # 600 of 1400 (42.9%): cut to 30% in an uptrend, to 20% otherwise.
+    seen = []
+    up = run(two_step_window(lambda d: seen.append(d) or True), "two_step")
+    assert up.cash[2] == pytest.approx(180 / 1400)
+    assert seen == [1]  # the month end only
+    down = run(two_step_window(lambda d: False), "two_step")
+    assert down.cash[2] == pytest.approx(320 / 1400)
+
+
+def test_two_step_waits_between_the_limits_only_in_an_uptrend():
+    # 300 of 1100 is 27.3%.
+    closes = (10, 15, 15, 15)
+    assert run(two_step_window(lambda d: True, closes), "two_step").trades == 0
+    down = run(two_step_window(lambda d: False, closes), "two_step")
+    assert down.cash[2] == pytest.approx(80 / 1100)
+    assert run(two_step_window(None, closes), "cap30").trades == 0
+    assert run(two_step_window(None), "cap30").cash[2] == pytest.approx(180 / 1400)
+
+
+def bars(closes):
+    return [
+        DailyBar(
+            ticker="AAA",
+            bar_date=DAY0 + timedelta(days=i),
+            open=Decimal(str(c)),
+            high=Decimal(str(c)),
+            low=Decimal(str(c)),
+            close=Decimal(str(c)),
+            volume=Decimal(1000),
+            source="stooq",
+        )
+        for i, c in enumerate(closes)
+    ]
+
+
+def test_uptrend_needs_history_the_average_and_support():
+    rising = [100 + i * 0.1 for i in range(260)]
+    assert ts.uptrend(bars(rising)) is True
+    assert ts.uptrend(bars(rising[:199])) is False
+    assert ts.uptrend(bars([*rising[:-1], 90])) is False  # under the average
+    # Twice down to 120 and back: support near 120. A close at 118 is above the average.
+    dip = [130, 128, 126, 124, 122, 120, 122, 124, 126, 128]
+    broken = [100.0] * 200 + dip * 5 + [130, 130, 130, 130, 130, 130, 130, 130, 130, 118]
+    assert sum(broken[-200:]) / 200 < 118
+    assert ts.uptrend(bars(broken)) is False
+    assert ts.uptrend(bars([*broken[:-1], 130])) is True
+
+
+def test_trend_uses_no_later_bars(monkeypatch):
+    stored = bars([100 + i * 0.1 for i in range(300)])
+    monkeypatch.setattr(ct.h, "load_history", lambda db, ticker: stored)
+    seen = []
+    monkeypatch.setattr(ct.ts, "uptrend", lambda b: seen.append((len(b), b[-1].bar_date)) or True)
+    ct.history.cache_clear()
+    check = ct.trend_on("db", "AAA", [b.bar_date for b in stored])
+    assert check(280) and check(280)
+    assert seen == [(260, stored[280].bar_date)]
+    ct.history.cache_clear()
 
 
 def test_rebalance_returns_to_equal_weight():

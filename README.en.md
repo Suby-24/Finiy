@@ -23,13 +23,21 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | ✏️ **Balance management** | Import from CSV and review changes before saving |
 | ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
 | 📰 **Prices and news** | Look up prices and news for holdings |
-| 📈 **Stock analysis** | Check buy and sell signals with charts and rule scores, and what the current price assumes using filed earnings |
-| 💬 **Chat** | Ask in plain language and the matching feature runs |
+| 📈 **Stock analysis** | Check a stock with charts, rule scores and filed earnings. Warns when a holding falls below its support level |
+| 💬 **Chat** | Ask in plain language and the matching feature runs; questions about a company's financials are answered from SEC filings |
 
-Finiy only calculates and suggests; this is not investment advice. The user places all trades.
-The chat AI (Gemini) selects features and answers questions about a company's financials from public annual SEC filings. Asset data, news and prices are never sent to it.
+Finiy only calculates and suggests; this is not investment advice. The user places all trades. In past simulations the buy and sell rule scores returned less than holding SPY, so treat them as reference only.
 
 Detailed calculation rules are in [buy/sell scores](docs/done/signal-score-draft.md), [weight adjustment](docs/done/rebalance-draft.md), and [backtest validation](docs/done/backtest-validation-draft.md) (written in Korean).
+
+### How chat answers
+
+1. The AI (Gemini) picks the features that fit the question.
+2. The app validates the request and runs it on my computer.
+3. For questions about a company's financials, only public annual SEC figures go back to the AI, which then looks up more or answers. Stored asset data, news and prices are never sent.
+4. The app checks the numbers and units in the answer against the data and hides the answer if a number is not in it.
+
+A company analysis starts with the latest known closing price. It is not a live price. What was sent to the AI can be viewed on screen for each answer.
 
 ### Local interface
 
@@ -51,13 +59,13 @@ The basic flow of a minimal finance assistant is in place. Saving a real balance
 
 For example, asking "Evaluate my portfolio" loads the balance and shows a valuation report. The experience is not polished yet.
 
-Stock analysis uses SEC-filed earnings to work out how much earnings would have to grow over five years to justify the current price, and compares that with what past companies achieved. It is a reference value, not a buy price or a forecast. Later, I want to expand into tracking changes since the last check. For chat, the goal is an agent loop that reads tool results and decides the next step, plus local context storage that carries over earlier conversations and investment rules. At first, Finiy provides analysis and suggestions only and does not place real orders. Deployment for other users is also deferred to a later stage.
+Stock analysis uses SEC-filed earnings to work out how much earnings would have to grow over five years to justify the current price, and compares that with what past companies achieved. It is a reference value, not a buy price or a forecast. Later, I want to expand into tracking changes since the last check. For questions about a company's financials, chat now has an agent loop that reads the results and decides the next step; the next goal is local context storage that carries over earlier conversations and investment rules. At first, Finiy provides analysis and suggestions only and does not place real orders. Deployment for other users is also deferred to a later stage.
 
 ## Data and privacy
 
 Real asset information and personal financial records are managed locally and are not uploaded to the repository. Development and testing use synthetic data that is clearly separate from real assets.
 
-Early experiments with external AI use synthetic data only and are carried out without additional payment. Sending real asset information to external services or linking accounts requires separate confirmation. Even when running locally, using an external service may send information, and this distinction is kept clear.
+Chat uses the free tier of Gemini without additional payment. In the messages the user writes, only numbers that look like amounts or quantities are hidden; the rest is sent to Gemini as written. Sending real asset information to external services or linking accounts requires separate confirmation. Even when running locally, using an external service may send information, and this distinction is kept clear.
 
 The project direction and stage-by-stage progress are in the [development plan](docs/architecture.md), and setup, running, and implementation details are in the [development guide](docs/development.md). These documents are written in Korean.
 

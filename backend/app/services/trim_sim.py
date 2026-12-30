@@ -6,6 +6,9 @@ held to the same end date. Only what happens after a gain differs:
 - trim: a close at or above entry x (1 + 50% x k) sells 1/3 of the shares left, once per level k.
   A close that crosses several levels at once sells for each of them.
 - cap: at the last close of each month, a stock above 20% of equity is cut back to 20%.
+- cap30: the same with 30%.
+- two_step: at the last close of each month, a stock in an uptrend is cut back only above 30%, to
+  30%. Any other stock is cut back above 20%, to 20%. Uptrend: see `uptrend`.
 - rebalance: at the last close of each month, if any stock is more than 2%p away from its
   starting weight, every stock is returned to that weight. Buys are scaled down to the cash.
 Orders fill at the stock's next open. `to_spy` moves trim/cap proceeds into SPY at that open.
@@ -13,14 +16,20 @@ Cost is a share of each trade amount. Idle cash earns nothing. Floats: these are
 account balances. Rules applied to past prices, not investment advice.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-RULES = ("hold", "trim", "cap", "rebalance")
+from app.schemas.chart import DailyBar
+from app.services.chart_indicators import sma
+from app.services.sell_price import recent_support_break
+from app.services.signal_score import SMA_WINDOW
+
+RULES = ("hold", "trim", "cap", "cap30", "two_step", "rebalance")
 TRIM_STEP = 0.5
 TRIM_SHARE = 1 / 3
 CAP = 0.20
+TREND_CAP = 0.30
 BAND = 0.02
 
 
@@ -32,6 +41,7 @@ class Stock:
     opens: Sequence[float | None]
     closes: Sequence[float]  # last known close
     ends: int | None = None  # day index of the final bar when it ends inside the window
+    trend: Callable[[int], bool] | None = None  # day index -> uptrend at that close
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,15 @@ class Path:
 def month_ends(days: Sequence[date]) -> set[int]:
     """Indices of the last trading day of each month, excluding the unfinished final one."""
     return {i for i in range(len(days) - 1) if days[i].month != days[i + 1].month}
+
+
+def uptrend(bars: Sequence[DailyBar]) -> bool:
+    """Last close above its 200-day average and no support break in the last 5 bars.
+
+    `bars` oldest first, ending on the day judged. Too little history counts as no uptrend.
+    """
+    average = sma(bars, SMA_WINDOW)
+    return average is not None and bars[-1].close > average and recent_support_break(bars) is None
 
 
 def simulate(
@@ -158,10 +177,13 @@ def simulate(
                     left *= 1 - TRIM_SHARE
                 if left < shares[k]:
                     pending[k] = pending.get(k, 0.0) - (shares[k] - left)
-        elif rule == "cap" and d in checks:
+        elif rule in ("cap", "cap30", "two_step") and d in checks:
             for k, value in enumerate(values):
-                if value > CAP * equity:
-                    pending[k] = -(value - CAP * equity) / stocks[k].closes[d]
+                limit = TREND_CAP if rule == "cap30" else CAP
+                if rule == "two_step" and value > CAP * equity and stocks[k].trend(d):
+                    limit = TREND_CAP
+                if value > limit * equity:
+                    pending[k] = -(value - limit * equity) / stocks[k].closes[d]
         elif rule == "rebalance" and d in checks:
             alive = [k for k in range(n) if shares[k]]
             if any(abs(values[k] / equity - 1 / n) > BAND for k in alive):

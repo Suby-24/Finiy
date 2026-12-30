@@ -10,6 +10,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from contextlib import closing
 from datetime import date
+from functools import cache
 from multiprocessing import Pool
 from statistics import mean, median
 
@@ -28,12 +29,18 @@ ARMS = [
     ("trim", True),
     ("cap", False),
     ("cap", True),
+    ("cap30", False),
+    ("cap30", True),
+    ("two_step", False),
+    ("two_step", True),
     ("rebalance", False),
 ]
+CASH_OR_SPY = ("trim", "cap", "cap30", "two_step")
+TREND_BARS = 260  # enough for the 200-day average and a 5-day support check
 
 
 def name(rule, to_spy):
-    return rule + ("_spy" if to_spy else "_cash" if rule in ("trim", "cap") else "")
+    return rule + ("_spy" if to_spy else "_cash" if rule in CASH_OR_SPY else "")
 
 
 def starts(spy_days):
@@ -61,7 +68,25 @@ def load_one(args):
     return ticker, {b.bar_date: (float(b.open), float(b.close)) for b in bars}, eligible
 
 
-def align(ticker, prices, days):
+@cache
+def history(db, ticker):
+    bars = h.load_history(db, ticker)
+    return bars, [b.bar_date for b in bars]
+
+
+def trend_on(db, ticker, days):
+    """Uptrend at the close of days[d], from bars up to that day only."""
+
+    @cache
+    def check(d):
+        bars, dates = history(db, ticker)
+        end = bisect_right(dates, days[d])
+        return ts.uptrend(bars[max(0, end - TREND_BARS) : end])
+
+    return check
+
+
+def align(ticker, prices, days, trend=None):
     opens, closes, last, final = [], [], None, None
     for d, day in enumerate(days):
         bar = prices.get(day)
@@ -70,13 +95,13 @@ def align(ticker, prices, days):
             last, final = bar[1], d
         closes.append(last)
     ended = final != len(days) - 1 and max(prices) <= days[-1]
-    return ts.Stock(ticker, opens, closes, final if ended else None)
+    return ts.Stock(ticker, opens, closes, final if ended else None, trend)
 
 
 def run_year(args):
-    year, days, spy, prices, picks = args
+    db, year, days, spy, prices, picks = args
     years = (days[-1] - days[0]).days / 365.25
-    aligned = {t: align(t, p, days) for t, p in prices.items()}
+    aligned = {t: align(t, p, days, trend_on(db, t, days)) for t, p in prices.items()}
     spy_curve = [100_000 * (1 - COST) / spy[0][0] * c for _, c in spy]
     spy_curve[-1] *= 1 - COST
     rows, stock_rows = [], []
@@ -109,7 +134,7 @@ def run_year(args):
 
         for arm, p in paths.items():
             add(arm, p.curve, mean(p.cash), p.trades, p.fees)
-            if arm in ("trim_cash", "cap_cash"):
+            if arm.endswith("_cash"):
                 add(
                     arm + "_control",
                     ts.scaled_hold(paths["hold"], mean(p.cash)),
@@ -209,7 +234,7 @@ def main():
             ]
             days = spy_days[a : b + 1]
             used = {t: prices[t] for p in picks for t in p}
-            jobs.append((y, days, [spy[d] for d in days], used, picks))
+            jobs.append((db, y, days, [spy[d] for d in days], used, picks))
         print("stocks", len(tickers), "eligible", {y: len(p) for y, p in pools.items()})
         rows, stock_rows = [], []
         for r, s in pool.imap(run_year, jobs, chunksize=1):
@@ -226,7 +251,7 @@ def main():
     print("positions", len(stock_rows), "rose 50%", len(up), "came back", len(back))
     print("came back within 92 days", sum(r["days"] <= 92 for r in back))
     print("median days to come back", median(r["days"] for r in back))
-    for arm in ("hold", "trim_cash", "cap_cash", "rebalance"):
+    for arm in ("hold", "trim_cash", "cap_cash", "cap30_cash", "two_step_cash", "rebalance"):
         print(
             arm,
             "came back: at that day",
