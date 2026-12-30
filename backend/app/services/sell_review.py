@@ -1,6 +1,6 @@
 """One opinion on selling a holding, from rules the user already set. No network, no LLM.
 
-docs/sell-review-chat-draft.md (approved 2026-12-30). Four checks: support break, weight cap,
+docs/done/sell-review-chat-draft.md (approved 2026-12-30). Four checks: support break, weight cap,
 take-profit step, worsening financials (a warning only). Losses, the sell score, fair value and
 news never change the opinion. The sentences are made here so that tests cover them.
 """

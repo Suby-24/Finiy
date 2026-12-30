@@ -24,7 +24,7 @@ While building a tool I use myself, I am also exploring which functions an AI sh
 | ⚖️ **Weight adjustment plan** | Calculate buy and sell quantities to reach target weights |
 | 📰 **Prices and news** | Look up prices and news for holdings |
 | 📈 **Stock analysis** | Check a stock with charts, rule scores and filed earnings. Warns when a holding falls below its support level |
-| 💬 **Chat** | Ask in plain language and the matching feature runs; questions about a company's financials are answered from SEC filings |
+| 💬 **Chat** | Ask in plain language and the matching feature runs; questions about a company's financials are answered from SEC filings. "Should I sell?" is answered with reasons and share counts from rules I set |
 
 Finiy only calculates and suggests; this is not investment advice. The user places all trades. In past simulations the buy and sell rule scores returned less than holding SPY, so treat them as reference only.
 

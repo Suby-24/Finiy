@@ -1,6 +1,6 @@
 """Take-profit steps: every +50% over the average cost, review selling a third (user rule).
 
-docs/sell-review-chat-draft.md, section 3. Shared by the daily report and the sell review.
+docs/done/sell-review-chat-draft.md, section 3. Shared by the daily report and the sell review.
 
 There is no trade history, so the user marks a step as handled (sold, or decided not to sell).
 Marks live in the balance database. One counts only while the average cost it was made with is

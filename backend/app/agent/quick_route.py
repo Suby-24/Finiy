@@ -3,7 +3,7 @@
 A rule applies only when the whole sentence matches. Anything else returns None and goes to
 Gemini, so a wrong guess is avoided at the cost of covering fewer phrasings. Refreshing data,
 changing data and buy questions are never handled here. Sell questions go to the review of the
-user's own rules (docs/sell-review-chat-draft.md, section 7).
+user's own rules (docs/done/sell-review-chat-draft.md, section 7).
 """
 
 import re

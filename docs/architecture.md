@@ -59,7 +59,7 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 
 - **7a 에이전트 루프:** 도구 결과를 LLM에 돌려주고 다음 행동을 정하게 한다. 예: 자산 리포트에서 비중이 가장 큰 종목을 찾고, 그 종목의 재무와 차트를 조회해 종합한다. 로컬 LLM(Ollama) 도입은 보류하고 Gemini를 유지한다(2026-12-30). 자산 수치, 뉴스, 주가, 차트 결과는 Gemini에 보내지 않는다. 첫 범위에서는 SEC 연간 재무 결과만 루프에 돌려준다(2026-12-30).
 - **7b 문맥 저장:** 대화 문맥과 사용자의 투자 기준을 로컬에 저장하고, 필요한 부분만 골라 LLM 입력에 넣는다. 모델을 다시 학습하는 방식이 아니다.
-- **매도 검토 답변(설계안, 승인 전):** "이 종목을 팔아야 할까?"에 기존 기준(지지선 이탈, 비중 상한, 재무 악화 경고)을 묶어 의견과 이유로 답한다. 에이전트 루프 없이 도구 하나로 처리한다. `docs/sell-review-chat-draft.md`
+- **매도 검토 답변(구현 완료, 2026-12-30):** "이 종목을 팔아야 할까?"에 내 기준(지지선 이탈, 비중 상한, +50%마다 익절 단계, 재무 악화 경고)으로 본 의견 하나와 이유, 검토할 수량을 답한다. 종목 없이 물으면 보유 종목 전체를 점검한다. 정해진 문장은 Gemini 없이 처리하고, 결과는 Gemini로 보내지 않는다. 처리한 익절 단계는 사용자가 버튼으로 기록한다. `docs/done/sell-review-chat-draft.md`
 - **유지하는 원칙:** 금융 계산, 인자 검증, 권한 검사, 외부 연결 확인은 코드가 맡는다. 자산 변경은 채팅에서 하지 않는다.
 - **먼저 정할 것:** Gemini에 돌려줄 수 있는 결과의 범위, 최대 반복 횟수와 호출 한도, 저장할 항목과 보관 기간·삭제 방법. 현재는 대화를 저장하지 않고 실행 기록만 남기므로 7b를 구현하려면 이 방식을 바꿔야 한다.
 
@@ -108,6 +108,7 @@ FastAPI 사용은 로컬 실행 방식의 선택이며, 배포 서비스를 선�
 - `backend/app/api/`: `security.py`(Host·Origin·JSON 검사), `previews.py`(서버 보관 1회용 미리보기), `jobs.py`(요청 시 1개씩 실행하는 갱신 작업), 라우터 `status`·`balance`·`market`·`limits`·`refresh`.
 - `backend/app/services/limits_store.py`: 비중 상한을 잔고 DB `weight_limits` 테이블에 저장. 변경은 확인·백업 후.
 - `backend/app/demo.py`와 `scripts/dev.sh --demo`: 임시 폴더 합성 데이터. `data/private`에는 쓰지 않는다.
+- 매도 검토: `services/sell_review.py`(판정과 문장, 외부 연결 없음), `services/profit_marks.py`(익절 단계 계산과 잔고 DB의 `profit_marks` 처리 기록), `tools/sell.py`(`review_sell`), `api/profit_marks.py`(처리함과 취소), 화면 `components/SellReviewCard.tsx`.
 - 데일리 리포트: `services/daily_report.py`(기준일·계산, 외부 연결 없음), `services/report_store.py`(`reports.sqlite3`), `services/report_publish.py`(받기·계산·저장), `api/reports.py`(발행 작업과 조회), `report_cli.py`(예약 실행용, 비율만 출력), 화면 `pages/DailyReport.tsx`. SPY 일봉을 거래일 달력으로 쓴다. 규칙은 `docs/done/daily-report-draft.md`.
 - `frontend/src/api/`: fetch 클라이언트·타입·`useApi`. 화면은 계산하지 않고 백엔드 값을 표시만 한다.
 - 상세: `docs/done/screen-api-draft.md`.
