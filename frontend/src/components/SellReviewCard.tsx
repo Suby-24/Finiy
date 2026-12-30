@@ -1,4 +1,5 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { type ApiFailure, api } from "../api/client";
 import { formatUsd, n } from "../lib/format";
 import { Badge, Notice } from "./ui";
 
@@ -10,6 +11,8 @@ export interface SellReview {
   opinion: Opinion;
   label: string;
   headline: string;
+  // stage and handled are missing when the profit rate is unknown.
+  checks: { profit: { state: "hit" | "clear" | "unknown"; stage?: number; handled?: number } };
   reasons: string[];
   clear: string[];
   situation: string[];
@@ -74,11 +77,28 @@ export function SellReviewCard({ data, onAsk }: { data: SellReviewToolResult["da
         </div>
       );
     case "ok":
-      return <Review data={data} />;
+      return <Review initial={data} />;
   }
 }
 
-function Review({ data }: { data: SellReview }) {
+function Review({ initial }: { initial: SellReview }) {
+  const [data, setData] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const { state, stage = 0, handled = 0 } = data.checks.profit;
+
+  const change = async (request: Promise<{ review: SellReview }>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setData((await request).review);
+    } catch (e) {
+      setError((e as ApiFailure).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="result-card">
       <strong>{data.ticker} 매도 검토</strong> <Badge tone={TONE[data.opinion]}>{data.label}</Badge>
@@ -89,6 +109,18 @@ function Review({ data }: { data: SellReview }) {
       <Lines title="내 상황" items={data.situation} />
       <Lines title="의견이 바뀌는 조건" items={data.changes_if} />
       {data.warnings.map((w) => <Notice key={w} tone="info">{w}</Notice>)}
+      {state === "hit" && (
+        <div className="review-mark">
+          <button className="btn btn-small" disabled={busy} onClick={() => void change(api.markStep(data.ticker, stage))}>+{stage * 50}% 단계 처리함</button>
+          <span className="muted small">팔았거나 팔지 않기로 정했을 때 누르세요. 팔았다면 잔고를 먼저 고친 뒤 누르세요.</span>
+        </div>
+      )}
+      {handled > 0 && (
+        <div className="review-mark">
+          <button className="btn btn-small" disabled={busy} onClick={() => void change(api.unmarkStep(data.ticker, handled))}>+{handled * 50}% 단계 처리 취소</button>
+        </div>
+      )}
+      {error && <Notice tone="bad">{error}</Notice>}
       <div className="muted small">반영하지 않은 것: {data.left_out.join(", ")}</div>
       <div className="muted small">
         종가 {data.close ? `${formatUsd(n(data.close))} (${data.dates.close})` : "없음"} · 비중 계산 가격 {data.dates.weight_price ?? "없음"} · 재무 {data.dates.annual_end ? `${data.dates.annual_end} 결산` : "없음"}

@@ -245,7 +245,7 @@ function Profit({ holdings }: { holdings: DailyReportHolding[] }) {
         </div>
       )}
       {missing.length > 0 && <p className="muted small">확인 못 함(이 날의 일봉 없음): {missing.map((h) => h.ticker).join(", ")}</p>}
-      <p className="muted small">고점은 이 종목을 사기 전일 수도 있습니다. 매도 지시가 아니라 내가 정한 기준에 따른 표시이며, 이미 팔았는지는 알 수 없습니다.</p>
+      <p className="muted small">고점은 이 종목을 사기 전일 수도 있습니다. 매도 지시가 아니라 내가 정한 기준에 따른 표시입니다. 이미 판 단계는 채팅의 매도 검토에서 '처리함'을 누르면 다음 리포트부터 새 단계로 나오지 않습니다.</p>
     </Card>
   );
 }

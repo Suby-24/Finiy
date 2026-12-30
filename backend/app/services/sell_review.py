@@ -20,7 +20,14 @@ from app.services.combined import deterioration
 from app.services.daily_bars import eastern_date
 from app.services.financial_report import report as financial_report
 from app.services.overview import rebalance_payload, report_payload
-from app.services.profit_marks import STAGE_PCT, holding_pnl_pct, stage_of, third_of
+from app.services.profit_marks import (
+    STAGE_PCT,
+    Handled,
+    handled_steps,
+    holding_pnl_pct,
+    stage_of,
+    third_of,
+)
 from app.services.report_publish import load_finished_bars
 from app.services.sell_price import recent_support_break, support_judgeable
 from app.services.signal_score import YEAR_BARS
@@ -132,7 +139,9 @@ def _support(bars: Sequence[DailyBar], fresh: bool) -> _Check:
     )
 
 
-def _profit(holding: BalanceHolding, bars: Sequence[DailyBar], fresh: bool) -> _Check:
+def _profit(
+    holding: BalanceHolding, bars: Sequence[DailyBar], fresh: bool, handled: Handled | None
+) -> _Check:
     if not bars or not fresh:
         why = "저장된 일봉이 없음" if not bars else f"마지막 일봉이 {STALE_DAYS}일보다 오래됨"
         return _Check("unknown", missing=f"익절 단계: {why}")
@@ -145,19 +154,27 @@ def _profit(holding: BalanceHolding, bars: Sequence[DailyBar], fresh: bool) -> _
         target = holding.average_cost * (1 + Decimal(STAGE_PCT * (stage + 1)) / 100)
         target = target.quantize(_CENT, rounding=ROUND_CEILING)
     shares = third_of(holding.quantity)
+    done = handled.stage if handled else 0
+    hit = stage > done
     check = _Check(
-        "hit" if stage else "clear",
+        "hit" if hit else "clear",
         {
             "pnl_pct": str(pnl),
             "stage": stage,
-            "shares": shares if stage else None,
+            "handled": done,
+            "shares": shares if hit else None,
             "next_price": str(target),
         },
         changes_if=f"다음 익절 단계는 {_usd(target)}(+{STAGE_PCT * (stage + 1)}%)",
     )
-    if stage:
+    if hit:
         size = f"남은 주식의 1/3이면 {shares}주" if shares else "3주 미만이라 1/3이 1주가 되지 않음"
-        check.reasons = [f"수익률 {pnl:+}%로 +{STAGE_PCT * stage}% 단계에 도달. {size}"]
+        check.reasons = [
+            f"수익률 {pnl:+}%로 +{STAGE_PCT * stage}% 단계에 도달했고 아직 처리하지 않음. {size}"
+        ]
+    elif stage:
+        day = handled.marked_at.astimezone().date()
+        check.clear = f"+{STAGE_PCT * done}% 단계까지 처리함({day})"
     else:
         check.clear = f"수익률이 +{STAGE_PCT}%에 도달하지 않음"
     return check
@@ -221,6 +238,7 @@ class _Portfolio:
         self.held = {h.ticker: h for h in balance.holdings}
         self.report = report_payload(cfg.balance_db, cfg.market_db)["report"]
         self.plan = rebalance_payload(cfg.balance_db, cfg.market_db)
+        self.handled = handled_steps(cfg.balance_db)
 
     def _price_date(self, ticker: str) -> str | None:
         return next((p["price_date"] for p in self.report["prices"] if p["ticker"] == ticker), None)
@@ -232,7 +250,7 @@ class _Portfolio:
         checks = {
             "support": _support(bars, fresh),
             "weight": _weight(ticker, self.report, self.plan),
-            "profit": _profit(holding, bars, fresh),
+            "profit": _profit(holding, bars, fresh, self.handled.get(ticker)),
             "financials": _financials(self.cfg, ticker),
         }
         opinion = decide(*(c.state for c in checks.values()))

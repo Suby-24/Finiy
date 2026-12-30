@@ -1,3 +1,4 @@
+import type { SellReview } from "../components/SellReviewCard";
 import type {
   CombinedReport,
   DailyReport,
@@ -55,6 +56,9 @@ async function request<T>(method: "GET" | "POST" | "DELETE", path: string, body?
 }
 
 export const api = {
+  markStep: (ticker: string, stage: number) => request<{ review: SellReview }>("POST", "/api/profit-marks", { ticker, stage, confirm: true }),
+  unmarkStep: (ticker: string, stage: number) =>
+    request<{ review: SellReview }>("DELETE", `/api/profit-marks/${encodeURIComponent(ticker)}/${stage}`, { confirm: true }),
   combined: (ticker: string) => request<CombinedReport>("GET", "/api/financials/" + encodeURIComponent(ticker) + "/combined"),
   financials: (ticker:string) => request<FinancialReport|null>("GET","/api/financials/"+encodeURIComponent(ticker)),
   refreshFinancials:(ticker:string)=>request<{job:Job}>("POST","/api/financials/refresh",{ticker}),

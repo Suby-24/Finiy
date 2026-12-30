@@ -144,6 +144,7 @@ def test_design_example(world) -> None:
         "state": "hit",
         "pnl_pct": "63.00",
         "stage": 1,
+        "handled": 0,
         "shares": 10,
         "next_price": "40.00",
     }
@@ -155,7 +156,7 @@ def test_design_example(world) -> None:
         "shares": 4,
     }
     text = " ".join(r["reasons"])
-    assert "+63.00%로 +50% 단계에 도달. 남은 주식의 1/3이면 10주" in text
+    assert "+63.00%로 +50% 단계에 도달했고 아직 처리하지 않음. 남은 주식의 1/3이면 10주" in text
     assert "비중 34.00%로 내가 정한 상한 30%를 4.00%p 넘음. 상한에 맞추려면 4주" in text
     assert "두 수량은 각각 계산한 값이며 더하지 않습니다." in r["warnings"]
 

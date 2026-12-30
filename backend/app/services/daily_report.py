@@ -96,9 +96,9 @@ def _value(balance: StoredBalance, closes: Mapping[str, Decimal], day: date) -> 
 
 
 def _stage(
-    holding: BalanceHolding, pnl: Decimal | None, previous: ReportHolding | None
+    holding: BalanceHolding, pnl: Decimal | None, previous: ReportHolding | None, handled: int
 ) -> tuple[int | None, bool]:
-    """+50% steps, and whether this one is new since the previous report."""
+    """+50% steps, and whether this one is new since the previous report and not handled yet."""
     if pnl is None:
         return None, False
     stage = stage_of(pnl)
@@ -107,7 +107,7 @@ def _stage(
         if previous is not None and previous.average_cost == holding.average_cost
         else None
     )
-    return stage, stage > (known or 0)
+    return stage, stage > max(known or 0, handled)
 
 
 def _money(value: Decimal) -> str:
@@ -181,10 +181,12 @@ def build_daily_report(
     previous: DailyReport | None = None,
     split_tickers: Collection[str] = (),
     fetch_errors: Mapping[str, FetchError] | None = None,
+    handled: Mapping[str, int] | None = None,
 ) -> DailyReport:
     """`bars`: finished bars, oldest first, for SPY and the holdings. `today` is US/Eastern.
 
-    `previous` is the latest report saved for an earlier date. News is added by the caller.
+    `previous` is the latest report saved for an earlier date. `handled` holds the take-profit
+    step the user marked as handled, by ticker. News is added by the caller.
     """
     spy = bars.get(BENCHMARK) or []
     if not spy:
@@ -244,7 +246,9 @@ def build_daily_report(
             row.peak_close, row.peak_date, row.peak_bars = peak.close, peak.bar_date, len(year)
             row.peak_pnl_pct = _change(peak.close, holding.average_cost)
             row.from_peak_pct = _change(close, peak.close)
-            row.stage, row.stage_new = _stage(holding, row.pnl_pct, old.get(ticker))
+            row.stage, row.stage_new = _stage(
+                holding, row.pnl_pct, old.get(ticker), (handled or {}).get(ticker, 0)
+            )
             support = _support_check(ticker, own)
             if support:
                 checks.append(support)

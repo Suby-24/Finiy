@@ -22,6 +22,7 @@ from app.services.daily_report import (
 from app.services.limits_store import load_limits
 from app.services.market_cache import add_refresh_log, initialize_market_db
 from app.services.news import DEFAULT_DAYS, collect_news
+from app.services.profit_marks import handled_steps
 from app.services.report_store import load_report, report_before, save_report
 
 NEWS_PER_TICKER = 3
@@ -153,6 +154,7 @@ def publish_daily_report(
         previous=report_before(cfg.report_db, day),
         split_tickers=splits,
         fetch_errors=errors,
+        handled={t: mark.stage for t, mark in handled_steps(cfg.balance_db).items()},
     )
     report.news = _news(cfg, big_movers(report), None if limited else provider)
     progress({"status": "news"})

@@ -12,6 +12,7 @@ from app.api import (
     financials,
     limits,
     market,
+    profit_marks,
     rebalance,
     refresh,
     reports,
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chart.router)
     app.include_router(signal.router)
     app.include_router(reports.router)
+    app.include_router(profit_marks.router)
     return app
 
 
