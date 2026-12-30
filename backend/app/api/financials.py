@@ -5,6 +5,7 @@ from app.api.errors import ApiError
 from app.config import Settings
 from app.providers import sec_edgar
 from app.schemas.financials import Company
+from app.services.combined import analyze
 from app.services.fair_value_inputs import extract
 from app.services.financial_parser import parse
 from app.services.financial_report import report
@@ -38,10 +39,18 @@ def refresh(body: Company, request: Request, cfg: Settings = Depends(settings)):
     return {"job": start_financial(request.app, cfg, body.ticker)}
 
 
-@router.get("/{ticker}")
-def read(ticker: str, cfg: Settings = Depends(settings)):
+def _ticker(ticker: str) -> str:
     try:
-        ticker = normalize_ticker(ticker)
+        return normalize_ticker(ticker)
     except ValueError:
         raise ApiError(422, "bad_ticker", "티커를 확인하세요.") from None
-    return report(cfg, ticker)
+
+
+@router.get("/{ticker}/combined")
+def combined(ticker: str, cfg: Settings = Depends(settings)):
+    return analyze(cfg, _ticker(ticker))
+
+
+@router.get("/{ticker}")
+def read(ticker: str, cfg: Settings = Depends(settings)):
+    return report(cfg, _ticker(ticker))

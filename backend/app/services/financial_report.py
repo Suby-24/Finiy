@@ -98,9 +98,13 @@ def report(cfg, ticker):
     data = load(cfg.financial_db, ticker)
     if not data:
         return None
+    return build_report(cfg, data, latest_price(cfg.market_db, ticker))
+
+
+def build_report(cfg, data, q):
+    """Calculate from a fresh financial snapshot and the caller's chosen quote."""
     inputs = data.pop("fair_value_inputs", None)
     years = data["years"]
-    q = latest_price(cfg.market_db, ticker)
     warnings = []
     price = None
     split = data["splits"]

@@ -1,4 +1,5 @@
 import type {
+  CombinedReport,
   FinancialReport,
   ChartPeriod,
   ChartResponse,
@@ -52,6 +53,7 @@ async function request<T>(method: "GET" | "POST" | "DELETE", path: string, body?
 }
 
 export const api = {
+  combined: (ticker: string) => request<CombinedReport>("GET", "/api/financials/" + encodeURIComponent(ticker) + "/combined"),
   financials: (ticker:string) => request<FinancialReport|null>("GET","/api/financials/"+encodeURIComponent(ticker)),
   refreshFinancials:(ticker:string)=>request<{job:Job}>("POST","/api/financials/refresh",{ticker}),
   status: () => request<Status>("GET", "/api/status"),

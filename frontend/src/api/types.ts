@@ -407,3 +407,24 @@ export interface RecommendedLimit {
   bars: number;
   reason: string | null;
 }
+
+export interface CombinedReport {
+  ticker: string;
+  verdict: "before_filing" | "quality_missing" | "observe" | "held" | "conflict" | "signal_missing" | "review" | "watch" | "wait";
+  quality: string | null;
+  candidate: boolean | null;
+  held: boolean;
+  annual_end: string | null;
+  earnings_end: string | null;
+  filed: string | null;
+  as_of: string | null;
+  close: string | null;
+  buy_score: string | null;
+  buy: "buy_candidate" | "watch" | "none" | null;
+  conflict: boolean;
+  sell: "sell_review" | "none" | null;
+  price_range: { low: string; high: string } | null;
+  position: "above" | "inside" | "below" | null;
+  price_score: string | null;
+  warnings: string[];
+}
