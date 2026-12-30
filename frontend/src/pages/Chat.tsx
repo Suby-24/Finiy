@@ -1,6 +1,8 @@
+import { BuyScoreResultCard, type BuyScoreToolResult } from "../components/BuyScoreResultCard";
 import { ChartResultCard, type ChartToolResult } from "../components/ChartResultCard";
 import { CombinedResultCard, type CombinedToolResult } from "../components/CombinedResultCard";
 import { RebalanceResultCard, type RebalanceToolResult } from "../components/RebalanceResultCard";
+import { StockPriceCard } from "../components/StockPriceCard";
 import { FinancialView } from "../components/FinancialAnalysis";
 import { type ReactNode, useState } from "react";
 import { ApiFailure, api } from "../api/client";
@@ -152,6 +154,8 @@ function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode 
         <div className="muted small">Gemini로 보낸 문장: “{response.sent_text}”</div>
       )}
       {response.error && <><Notice tone="bad">{response.error}</Notice>{retry}</>}
+      {/* A backend started before this field was added does not send it. */}
+      {response.prices?.map((p) => <StockPriceCard key={p.ticker} initial={p} />)}
       {response.answer && <AiAnswer answer={response.answer} hasCards={response.results.length > 0} />}
       {!response.answer && NO_ANSWER[response.stop_reason] && (
         <p className="muted">{NO_ANSWER[response.stop_reason]}{response.results.length > 0 && " 조회한 자료만 표시합니다."}</p>
@@ -209,8 +213,10 @@ function RunDetails({ steps }: { steps: ChatStep[] }) {
   );
 }
 
-function ResultCard({ result }: { result: ChatResult | ChartToolResult | CombinedToolResult | RebalanceToolResult }) {
+function ResultCard({ result }: { result: ChatResult | BuyScoreToolResult | ChartToolResult | CombinedToolResult | RebalanceToolResult }) {
   switch (result.kind) {
+    case "buy_score":
+      return <BuyScoreResultCard data={result.data} />;
     case "chart":
       return <ChartResultCard data={result.data} />;
     case "combined":

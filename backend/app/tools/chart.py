@@ -1,6 +1,6 @@
 """Chart statistics for chat (docs/done/chart-chat-tool-draft.md). Local cache only, no network.
 
-Buy and sell scores are left out on purpose: a verdict in a chat answer reads as advice.
+Buy and sell scores are left out; get_buy_score shows the buy score when it is asked for.
 """
 
 from datetime import UTC, datetime

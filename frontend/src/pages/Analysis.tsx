@@ -7,7 +7,7 @@ import type { ChartPeriod, ChartResponse, Job, SellPriceKey, SellPrices, SignalR
 import { runJob, useApi } from "../api/useApi";
 import { Conclusion, MoreNumbers } from "../components/Conclusion";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
-import { PERIODS, RETURN_LABEL, WARNING_LABEL } from "../lib/chartLabels";
+import { BUY_LABEL, PERIODS, REASON_LABEL, RETURN_LABEL, VAR_LABEL, WARNING_LABEL } from "../lib/chartLabels";
 import { formatDateTime, formatPct, formatSignedPct, formatUsd, n } from "../lib/format";
 
 // Display only: every number below was calculated and rounded by the Python backend.
@@ -154,13 +154,6 @@ function jobResultText(job: Job): string {
   return item.status === "skipped" ? `오늘 이미 받았습니다 (일봉 ${item.count}개).` : `일봉 ${item.count}개를 받았습니다.`;
 }
 
-const VAR_LABEL: Record<SignalVariable, string> = {
-  A1: "A1 52주 범위 위치",
-  A3: "A3 200일 평균 대비",
-  B1: "B1 SPY 대비 12개월 수익률",
-  B2: "B2 거래량 (20일 ÷ 1년 평균)",
-  C1: "C1 아래 지지선까지 거리",
-};
 const VAR_RULE: Record<SignalVariable, string> = {
   A1: "최저 0% → 100점, 최고 100% → 0점",
   A3: "−20% 이하 100점, +20% 이상 0점",
@@ -168,16 +161,6 @@ const VAR_RULE: Record<SignalVariable, string> = {
   B2: "0.5배 이하 100점, 1.5배 이상 0점",
   C1: "0% 100점, 10% 이상 0점, 지지선 없으면 0점",
 };
-const REASON_LABEL: Record<string, string> = {
-  short_history: "일봉 부족",
-  flat_range: "52주 최고가 = 최저가",
-  zero_volume: "1년 평균 거래량 0",
-  no_support: "현재가 아래 지지선 없음",
-  no_benchmark: "SPY 일봉 없음",
-  benchmark_not_aligned: "SPY 마지막 일봉 날짜가 다름",
-  benchmark_short_history: "SPY 일봉 부족",
-};
-const BUY_LABEL = { buy_candidate: ["매수 후보", "good"], watch: ["관찰", "info"], none: ["해당 없음", "neutral"] } as const;
 const SPY_REASONS = ["no_benchmark", "benchmark_not_aligned", "benchmark_short_history"];
 
 function rawText(v: VariableScore): string {

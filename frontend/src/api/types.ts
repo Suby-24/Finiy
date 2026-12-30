@@ -127,6 +127,20 @@ export interface PriceRow {
   change_pct: Dec | null;
 }
 
+/** Latest known price of one stock; daily closes only, never a live price. */
+export interface StockPrice {
+  ticker: string;
+  price: Dec | null;
+  price_date: string | null;
+  source: "massive" | "manual" | "demo" | "daily_bar" | null;
+  previous_date: string | null; // null: no close stored for the trading day before
+  change: Dec | null;
+  change_pct: Dec | null;
+  bar_date: string | null; // the day charts, the buy score and the combined analysis use
+  expected_date: string; // last weekday before today in New York; may be a market holiday
+  stale: boolean;
+}
+
 export interface NewsItem {
   provider_id: string;
   tickers: string[];
@@ -240,6 +254,7 @@ export interface ChatResponse {
   masked_count: number;
   model: string | null;
   steps: ChatStep[];
+  prices: StockPrice[]; // one per analysed stock, shown first and never sent to Gemini
   results: ChatResult[];
   pending: { action_id: string; tool: string; args: Record<string, unknown>; label: string }[];
   text: string | null; // a general reply, not based on data

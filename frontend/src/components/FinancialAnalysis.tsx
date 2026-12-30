@@ -5,6 +5,7 @@ import { runJob, useApi } from "../api/useApi";
 import type { FinancialAxis, FinancialReport, FinancialScore } from "../api/types";
 import { MoreNumbers } from "./Conclusion";
 import { FairValueConclusion, FairValueDetails } from "./FairValueView";
+import { PRICE_SOURCE } from "../lib/format";
 import { Card, Notice, Loading, ErrorBox, Stat } from "./ui";
 
 const income={revenue:"매출",gross_profit:"매출총이익",operating_income:"영업이익",net_income:"순이익",diluted_eps:"희석 EPS ($)",research_expense:"연구개발비"};
@@ -45,7 +46,6 @@ function ScoreView({score,compact}:{score:FinancialScore;compact:boolean}){
  </div>;
 }
 
-const priceSources={massive:"Massive 전일 종가",manual:"직접 입력",demo:"데모(합성)",daily_bar:"일봉 종가"} as const;
 
 export function FinancialView({data,raw=false,compact=false}:{data:FinancialReport;raw?:boolean;compact?:boolean}){
  const [tab,setTab]=useState(raw?"손익계산서":"핵심 지표");
@@ -86,7 +86,7 @@ export function FinancialView({data,raw=false,compact=false}:{data:FinancialRepo
     return <td className="num" key={y.end} title={y.sources[key]}>{value==null?(y.states[key]??"—"):(Number(value)/(amount?1e6:1)).toLocaleString("ko-KR",{maximumFractionDigits:2})+(multiple?"배":percent?"%":"")}</td>;
   })}</tr>)}</tbody></table></div>
   {rows.map(y=>y.issues.length>0&&<Notice key={y.end} tone="warn">{y.end} · {y.issues.join(", ")}</Notice>)}
-  <p className="small muted">배수는 최신 연간 실적 및 기말 주식 수 기준 추정치입니다. {data.price_date && ("주가 $"+data.price+" ("+data.price_date+(data.price_source ? ", "+priceSources[data.price_source] : "")+").")} 주식분할이나 발행 주식 수 변동이 반영되지 않을 수 있습니다.</p>
+  <p className="small muted">배수는 최신 연간 실적 및 기말 주식 수 기준 추정치입니다. {data.price_date && ("주가 $"+data.price+" ("+data.price_date+(data.price_source ? ", "+PRICE_SOURCE[data.price_source] : "")+").")} 주식분할이나 발행 주식 수 변동이 반영되지 않을 수 있습니다.</p>
  </div>;
  return raw?<>{head}{statements}</>:<>{head}<FairValueConclusion data={data.fair_value}/>
   <MoreNumbers>

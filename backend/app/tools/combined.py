@@ -1,7 +1,7 @@
 """Financial quality and price range for one ticker in chat (docs/done/chat-reliability-draft.md).
 
 Buy score, entry verdict and sell signal are left out of the result, not just hidden on screen:
-buy verdicts stay out of chat (user decision 2026-12-29).
+in chat only get_buy_score shows a buy verdict, when it is asked for.
 """
 
 from app.config import Settings

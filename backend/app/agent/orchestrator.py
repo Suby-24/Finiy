@@ -7,6 +7,7 @@ data, prices, news or charts. External tools wait for the user's confirmation.
 
 import os
 import secrets
+import sqlite3
 import time
 from collections import deque
 from collections.abc import Callable
@@ -19,11 +20,21 @@ from app.agent.quick_route import route
 from app.agent.run_log import add_run, count_gemini_calls_since
 from app.config import Settings
 from app.providers.gemini import GeminiClient, ToolCall
+from app.services.stock_price import price_card
 
 MAX_MESSAGE_CHARS = 500
 HISTORY_SIZE = 3
 DAILY_LIMIT_ENV = "FINIY_GEMINI_DAILY_LIMIT"
 DEFAULT_DAILY_LIMIT = 100
+
+# A company analysis always comes with the stock's latest known price, shown on screen only.
+ANALYSIS_TOOLS = {
+    "get_combined_analysis",
+    "get_chart_analysis",
+    "get_financial_report",
+    "get_financials",
+    "get_buy_score",
+}
 
 SYSTEM_INSTRUCTION = (
     "You are the assistant of Finiy, a local personal finance app for US stocks/ETFs and USD cash. "
@@ -50,7 +61,11 @@ SYSTEM_INSTRUCTION = (
     "refresh_prices, refresh_financials or refresh_news only for explicit refresh requests. "
     "Chat cannot change data: to change holdings, cash or weight limits, or to enter a price "
     "manually, call open_screen. For SEC tools use only companies named in the request. Never "
-    "recommend buying or selling specific securities. If no tool fits, reply briefly in Korean "
+    "recommend buying or selling specific securities, but do not refuse such questions: when asked "
+    "whether to buy, add to or sell a stock, call get_combined_analysis, get_chart_analysis and "
+    "get_financial_report for it in your first step. Then summarize only the returned annual "
+    "figures and say that the decision is the user's. When asked for a buy score or buy signal, "
+    "call get_buy_score; you never see the score. If no tool fits, reply briefly in Korean "
     "(at most 3 sentences) without inventing numbers. Tokens like [금액], [수량], [비율], "
     "[숫자] are numbers the app hid for privacy."
 )
@@ -85,6 +100,16 @@ def compose_input(history: deque, masked: str) -> str:
             lines.append(f"- {text} -> {', '.join(tools) or 'no tool'}")
     lines.append(f"Current request: {masked}")
     return "\n".join(lines)
+
+
+def analysis_prices(cfg: Settings, log: list[dict], now: datetime) -> list[dict]:
+    """Price cards for the stocks analysed. Built after the last model call, so never sent."""
+    tickers = dict.fromkeys(
+        entry["args"]["ticker"]
+        for entry in log
+        if entry["name"] in ANALYSIS_TOOLS and entry["status"] == "done"
+    )
+    return [price_card(cfg, ticker, now) for ticker in tickers]
 
 
 def handle_message(
@@ -128,6 +153,12 @@ def handle_message(
         )
         sent_text = masked
 
+    try:
+        prices = analysis_prices(cfg, out.log, now)
+    except (sqlite3.Error, ValueError) as failure:  # keep the answer without the price
+        prices = []
+        out.steps.append({"label": "주가 조회 실패", "status": "failed", "detail": str(failure)})
+
     if out.error is None:
         history.append((masked, out.chosen))
     if out.error:
@@ -160,6 +191,7 @@ def handle_message(
         "masked_count": masked_count,
         "model": out.model,
         "steps": steps + out.steps,
+        "prices": prices,
         "results": out.results,
         "pending": out.pending,
         "text": out.text,

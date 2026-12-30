@@ -13,6 +13,7 @@ from app.services.market_cache import (
 from app.services.news import MAX_DAYS
 from app.services.overview import held_tickers, news_payload, report_payload
 from app.services.prices import price_overview
+from app.services.stock_price import price_card
 
 router = APIRouter(prefix="/api")
 
@@ -25,6 +26,15 @@ def report(cfg: Settings = Depends(settings)) -> dict:
 @router.get("/prices")
 def prices(cfg: Settings = Depends(settings)) -> dict:
     return {"prices": price_overview(cfg.market_db, held_tickers(cfg.balance_db))}
+
+
+@router.get("/prices/{ticker}")
+def stock_price(ticker: str, cfg: Settings = Depends(settings)) -> dict:
+    """The chat price card for one stock, held or not. Local data only."""
+    try:
+        return {"price": price_card(cfg, ticker)}
+    except ValueError as error:
+        raise ApiError(422, "validation_error", str(error)) from None
 
 
 class ManualPriceRequest(BaseModel):

@@ -18,6 +18,7 @@ import type {
   PriceRow,
   Report,
   Status,
+  StockPrice,
   StoredBalance,
 } from "./types";
 
@@ -88,7 +89,8 @@ export const api = {
     request<{ quote: PriceQuote }>("POST", "/api/prices/manual", { ticker, price, price_date }),
   news: (days: number) => request<NewsResponse>("GET", `/api/news?days=${days}`),
   refreshLog: () => request<{ entries: LogEntry[] }>("GET", "/api/refresh-log?limit=10"),
-  refreshPrices: () => request<{ job: Job }>("POST", "/api/prices/refresh", {}),
+  refreshPrices: (tickers?: string[]) => request<{ job: Job }>("POST", "/api/prices/refresh", tickers ? { tickers } : {}),
+  stockPrice: (ticker: string) => request<{ price: StockPrice }>("GET", `/api/prices/${encodeURIComponent(ticker)}`),
   refreshNews: (days: number, force: boolean) => request<{ job: Job }>("POST", "/api/news/refresh", { days, force }),
   chatStatus: () => request<ChatStatus>("GET", "/api/chat/status"),
   chat: (message: string) => request<ChatResponse>("POST", "/api/chat", { message }),
