@@ -1,4 +1,6 @@
 import json
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -8,7 +10,9 @@ from app.providers.gemini import (
     GeminiError,
     GeminiNotConfigured,
     GeminiRateLimited,
+    GeminiUnavailable,
     parse_response,
+    urllib_post,
 )
 
 
@@ -36,6 +40,7 @@ def test_request_shape_and_key_in_header_only() -> None:
         "system_instruction": "SYS",
         "input": "현재 요청: 내 포트폴리오",
         "tools": [{"type": "function", "name": "t"}],
+        "generation_config": {"thinking_level": "minimal"},
         "store": False,
     }
     assert "k-secret" not in repr(client)
@@ -75,7 +80,7 @@ def test_parse_text_only_and_empty() -> None:
     [
         (429, {}, GeminiRateLimited),
         (403, {}, GeminiError),
-        (500, {}, GeminiError),
+        (500, {}, GeminiUnavailable),
         (200, b"nope", GeminiError),
         (200, {"steps": "x"}, GeminiError),
     ],
@@ -95,3 +100,33 @@ def test_from_env(monkeypatch) -> None:
     monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     client = GeminiClient.from_env()
     assert client.model == "gemini-3.5-flash-lite"
+
+
+def test_fallback_model_from_env(monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "abc")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
+    client = GeminiClient.from_env()
+    assert (client.model, client.fallback().model) == ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+    assert client.fallback().fallback() is None
+    for off in ("", "gemini-3.6-flash"):  # turned off, or the same model
+        monkeypatch.setenv("GEMINI_FALLBACK_MODEL", off)
+        assert GeminiClient.from_env().fallback() is None
+
+
+@pytest.mark.parametrize(
+    ("raised", "temporary"),
+    [
+        (TimeoutError(), True),
+        (urllib.error.URLError(TimeoutError()), True),
+        (urllib.error.URLError(OSError("no route")), False),
+    ],
+)
+def test_only_timeouts_count_as_temporary(monkeypatch, raised, temporary) -> None:
+    def fail(*_, **__):
+        raise raised
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    with pytest.raises(GeminiError) as info:
+        urllib_post("https://example.invalid", {}, b"", 1)
+    assert isinstance(info.value, GeminiUnavailable) is temporary

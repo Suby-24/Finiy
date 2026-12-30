@@ -40,7 +40,7 @@ def add_run(path: Path, record: dict) -> None:
                 record.get("sent_text"),
                 record.get("masked", 0),
                 record.get("model"),
-                int(record.get("gemini_called", False)),
+                int(record.get("gemini_called", 0)),
                 record["status"],
                 json.dumps(record.get("tools", []), ensure_ascii=False),
                 record.get("error"),
@@ -50,11 +50,12 @@ def add_run(path: Path, record: dict) -> None:
 
 
 def count_gemini_calls_since(path: Path, since: datetime) -> int:
+    """gemini_called holds the number of calls in a run: 0 (rule), 1, or 2 (fallback model)."""
     if not Path(path).exists():
         return 0
     with closing(_connect(path)) as connection:
         row = connection.execute(
-            "SELECT COUNT(*) FROM runs WHERE gemini_called = 1 AND at >= ?", (since.isoformat(),)
+            "SELECT COALESCE(SUM(gemini_called), 0) FROM runs WHERE at >= ?", (since.isoformat(),)
         ).fetchone()
     return int(row[0])
 

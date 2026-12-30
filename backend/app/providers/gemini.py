@@ -11,12 +11,16 @@ import os
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_KEY_ENV = "GEMINI_API_KEY"
 MODEL_ENV = "GEMINI_MODEL"
+FALLBACK_MODEL_ENV = "GEMINI_FALLBACK_MODEL"
 DEFAULT_MODEL = "gemini-3.6-flash"
+DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"
+# Picking a tool needs little reasoning; the 3.6 Flash default is "medium".
+THINKING_LEVEL = "minimal"
 
 
 class GeminiError(RuntimeError):
@@ -29,6 +33,10 @@ class GeminiNotConfigured(GeminiError):
 
 class GeminiRateLimited(GeminiError):
     pass
+
+
+class GeminiUnavailable(GeminiError):
+    """Temporary failure (408, 5xx or timeout); another model may answer."""
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,10 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float):
     except urllib.error.HTTPError as error:
         return error.code, error.read(10_000)
     except (urllib.error.URLError, TimeoutError, OSError) as error:
+        if isinstance(error, TimeoutError) or isinstance(
+            getattr(error, "reason", None), TimeoutError
+        ):
+            raise GeminiUnavailable(f"No answer within {timeout:g} seconds") from None
         raise GeminiError(f"Network error: {type(error).__name__}") from None
 
 
@@ -65,6 +77,7 @@ def build_request(model: str, system: str, text: str, tools: list[dict]) -> dict
         "system_instruction": system,
         "input": text,
         "tools": tools,
+        "generation_config": {"thinking_level": THINKING_LEVEL},
         "store": False,
     }
 
@@ -104,7 +117,8 @@ class GeminiClient:
     api_key: str = field(repr=False)
     model: str = DEFAULT_MODEL
     http_post: HttpPost = urllib_post
-    timeout: float = 20.0
+    timeout: float = 15.0
+    fallback_model: str | None = None
 
     @classmethod
     def from_env(cls, **kwargs) -> "GeminiClient":
@@ -112,7 +126,16 @@ class GeminiClient:
         if not key:
             raise GeminiNotConfigured(f"Set {API_KEY_ENV} to use chat (free Gemini API key)")
         model = os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
-        return cls(api_key=key, model=model, **kwargs)
+        fallback = os.environ.get(FALLBACK_MODEL_ENV, DEFAULT_FALLBACK_MODEL).strip()
+        if fallback == model:
+            fallback = ""
+        return cls(api_key=key, model=model, fallback_model=fallback or None, **kwargs)
+
+    def fallback(self) -> "GeminiClient | None":
+        """The same client on the fallback model, or None when there is none."""
+        if self.fallback_model is None:
+            return None
+        return replace(self, model=self.fallback_model, fallback_model=None)
 
     def choose(self, system: str, text: str, tools: list[dict]) -> Choice:
         body = json.dumps(build_request(self.model, system, text, tools)).encode()
@@ -122,6 +145,8 @@ class GeminiClient:
             raise GeminiRateLimited("Gemini free-tier limit reached (HTTP 429)")
         if status in (401, 403):
             raise GeminiError(f"Gemini rejected the request (HTTP {status}); check the key")
+        if status == 408 or status >= 500:
+            raise GeminiUnavailable(f"Gemini returned HTTP {status}")
         if status != 200:
             raise GeminiError(f"Gemini returned HTTP {status}")
         try:

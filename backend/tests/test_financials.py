@@ -151,7 +151,7 @@ def test_chat_confirmation(tmp_path, monkeypatch):
     ).json()["job"]
     assert api.app.state.jobs.wait(job["id"])["status"] == "succeeded"
     assert calls == ["ABC"]
-    assert len(chat(api, "ABC 재무 분석").json()["results"]) == 2
+    assert len(chat(api, "ABC 재무를 자세히 알려줘").json()["results"]) == 2
     assert "annual.htm" not in json.dumps(fake.sent)
 
 

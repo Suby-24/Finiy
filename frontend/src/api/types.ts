@@ -171,6 +171,7 @@ export interface ChatStatus {
   daily_limit: number;
   used_today: number;
   max_chars: number;
+  quick_requests: string[]; // answered by fixed rules, without Gemini
 }
 
 export interface ChatStep {
@@ -223,9 +224,9 @@ export type ChatResult =
 
 export interface ChatResponse {
   run_id: string;
-  sent_text: string;
+  sent_text: string | null; // null: handled by a rule, nothing was sent
   masked_count: number;
-  model: string;
+  model: string | null;
   steps: ChatStep[];
   results: ChatResult[];
   pending: { action_id: string; tool: string; args: Record<string, unknown>; label: string }[];

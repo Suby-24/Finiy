@@ -1,6 +1,6 @@
 import { ChartResultCard, type ChartToolResult } from "../components/ChartResultCard";
 import { FinancialView } from "../components/FinancialAnalysis";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiFailure, api } from "../api/client";
 import type { ChatResponse, ChatResult, ChatStep, Job } from "../api/types";
 import { runJob, useApi } from "../api/useApi";
@@ -19,7 +19,6 @@ const REASON_LABEL: Record<string, string> = {
   manual_price: "가격 직접 입력은 가격 화면에서 할 수 있습니다.",
   view: "",
 };
-const EXAMPLES = ["내 포트폴리오 평가해줘", "비중 상한 넘은 종목 있어?", "최근 뉴스 보여줘", "HHI가 뭐야?"];
 
 export default function Chat() {
   const status = useApi(api.chatStatus);
@@ -27,12 +26,14 @@ export default function Chat() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const s = status.data;
-  const disabledReason = !s
-    ? "연결 확인 중"
+  const quick = s?.quick_requests ?? [];
+  // Without Gemini the fixed requests still work, so the input stays open.
+  const aiOff = !s
+    ? null
     : !s.configured
       ? "GEMINI_API_KEY가 설정되지 않았습니다. 무료 키를 발급해 환경변수로 지정한 뒤 다시 실행하세요."
       : s.used_today >= s.daily_limit
-        ? `오늘의 채팅 한도(${s.daily_limit}회)에 도달했습니다.`
+        ? `오늘의 AI 호출 한도(${s.daily_limit}회)에 도달했습니다.`
         : null;
 
   const send = async (text: string) => {
@@ -44,7 +45,9 @@ export default function Chat() {
     try {
       const response = await api.chat(message);
       setMessages((m) => [...m, { role: "assistant", response }]);
+      if (response.error) setInput(message); // ready to send again
     } catch (e) {
+      setInput(message);
       setMessages((m) => [...m, { role: "error", text: (e as ApiFailure).message }]);
     } finally {
       setBusy(false);
@@ -52,24 +55,29 @@ export default function Chat() {
     }
   };
 
+  const chips = (items: string[]) => (
+    <div className="chips">
+      {items.map((e) => (
+        <button key={e} className="chip" disabled={busy} onClick={() => void send(e)}>{e}</button>
+      ))}
+    </div>
+  );
+  const withoutAi = quick.length > 0 && <><p className="muted small">아래 요청은 AI 없이 바로 됩니다.</p>{chips(quick)}</>;
+
   return (
     <>
       <PageHeader
         title="채팅"
-        subtitle="Gemini(무료)는 실행할 도구만 고릅니다. 자산 수치와 결과는 Gemini로 보내지 않고 이 컴퓨터에서 보여 줍니다."
+        subtitle="정해진 요청은 AI 없이 바로 처리하고, 나머지는 Gemini(무료)가 실행할 도구만 고릅니다. 자산 수치와 결과는 Gemini로 보내지 않습니다."
         actions={s && <Badge tone="info">{s.model} · 오늘 {s.used_today}/{s.daily_limit}</Badge>}
       />
-      {disabledReason && s && <Notice tone="warn">{disabledReason}</Notice>}
+      {aiOff && <Notice tone="warn">{aiOff} 정해진 요청은 계속 쓸 수 있습니다.</Notice>}
       <Card className="chat-card">
         <div className="messages">
           {messages.length === 0 && (
             <div className="muted">
               <p>예시 요청</p>
-              <div className="chips">
-                {EXAMPLES.map((e) => (
-                  <button key={e} className="chip" disabled={!!disabledReason} onClick={() => void send(e)}>{e}</button>
-                ))}
-              </div>
+              {chips(aiOff ? quick : [...quick, "HHI가 뭐야?"])}
               <p className="small">금액·수량 숫자는 자동으로 [금액]·[수량]으로 가려서 보냅니다. Gemini 무료 등급의 입력은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있습니다.</p>
             </div>
           )}
@@ -77,12 +85,12 @@ export default function Chat() {
             m.role === "user" ? (
               <div key={i} className="msg msg-user">{m.text}</div>
             ) : m.role === "error" ? (
-              <div key={i} className="msg msg-confirm">{m.text}</div>
+              <div key={i} className="msg msg-confirm">{m.text}{i === messages.length - 1 && withoutAi}</div>
             ) : (
-              <Answer key={i} response={m.response} />
+              <Answer key={i} response={m.response} retry={i === messages.length - 1 && withoutAi} />
             ),
           )}
-          {busy && <div className="msg msg-bot muted">도구를 고르는 중…</div>}
+          {busy && <div className="msg msg-bot muted">요청을 처리하는 중…</div>}
         </div>
         <form
           className="composer"
@@ -95,24 +103,24 @@ export default function Chat() {
             type="text"
             value={input}
             maxLength={s?.max_chars ?? 500}
-            placeholder={disabledReason ?? "예: 내 포트폴리오 평가해줘"}
-            disabled={!!disabledReason || busy}
+            placeholder={s ? "예: 내 포트폴리오 평가해줘" : "연결 확인 중"}
+            disabled={!s || busy}
             onChange={(e) => setInput(e.target.value)}
           />
-          <button className="btn btn-primary" disabled={!!disabledReason || busy || !input.trim()}>보내기</button>
+          <button className="btn btn-primary" disabled={!s || busy || !input.trim()}>보내기</button>
         </form>
       </Card>
     </>
   );
 }
 
-function Answer({ response }: { response: ChatResponse }) {
+function Answer({ response, retry }: { response: ChatResponse; retry: ReactNode }) {
   return (
     <div className="msg msg-bot">
       {response.masked_count > 0 && (
         <div className="muted small">Gemini로 보낸 문장: “{response.sent_text}”</div>
       )}
-      {response.error && <Notice tone="bad">{response.error}</Notice>}
+      {response.error && <><Notice tone="bad">{response.error}</Notice>{retry}</>}
       {response.text && (
         <div>
           <Badge tone="neutral">자산 데이터 미포함 · 일반 답변</Badge>

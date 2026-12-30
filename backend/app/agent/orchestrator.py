@@ -1,7 +1,9 @@
-"""Chat orchestrator: Gemini picks tools from masked text; the app validates and runs them locally.
+"""Chat orchestrator: a fixed rule or Gemini picks tools; the app validates and runs them locally.
 
-Gemini never receives asset data or tool results (user decision for the free tier). One Gemini
-call per message, at most MAX_TOOL_CALLS tools, external tools wait for the user's confirmation.
+Common requests are matched by rules without any call (quick_route.py). For the rest Gemini sees
+masked text and never receives asset data or tool results (user decision for the free tier). One
+Gemini call per message plus at most one on the fallback model, at most MAX_TOOL_CALLS tools,
+external tools wait for the user's confirmation. See docs/chat-reliability-draft.md.
 """
 
 import os
@@ -13,9 +15,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.agent.masking import mask_numbers
+from app.agent.quick_route import route
 from app.agent.run_log import add_run, count_gemini_calls_since
 from app.config import Settings
-from app.providers.gemini import Choice, GeminiClient, GeminiError, GeminiRateLimited
+from app.providers.gemini import (
+    Choice,
+    GeminiClient,
+    GeminiError,
+    GeminiRateLimited,
+    GeminiUnavailable,
+    ToolCall,
+)
 from app.tools.registry import ToolArgsError, declarations, get_tool, validate_args
 
 MAX_MESSAGE_CHARS = 500
@@ -74,50 +84,52 @@ def compose_input(history: deque, masked: str) -> str:
     return "\n".join(lines)
 
 
-def handle_message(
-    cfg: Settings,
-    message: str,
-    *,
-    client_factory: Callable[[], GeminiClient],
-    history: deque,
-    put_pending: Callable[[tuple[str, dict]], str],
-    now: datetime | None = None,
-) -> dict:
-    """Process one chat message. Raises ValueError for bad input, ChatLimitReached for the cap,
-    GeminiNotConfigured if there is no key. Gemini/tool failures are returned in the result."""
-    started = time.monotonic()
-    now = (now or datetime.now(UTC)).astimezone(UTC)
-    message = message.strip()
-    if not message:
-        raise ValueError("Message is empty")
-    if len(message) > MAX_MESSAGE_CHARS:
-        raise ValueError(f"Message is longer than {MAX_MESSAGE_CHARS} characters")
-    limit = daily_limit()
-    if used_today(cfg, now) >= limit:
-        raise ChatLimitReached(f"Daily chat limit reached ({limit} Gemini calls)")
-    client = client_factory()  # GeminiNotConfigured propagates before anything is sent
+def _choose(
+    client: GeminiClient, text: str, calls_left: int
+) -> tuple[Choice, str, int, list[dict], str | None]:
+    """Ask the model, then the fallback model once if the failure looks temporary.
 
-    masked, masked_count = mask_numbers(message)
-    run_id = secrets.token_urlsafe(12)
+    Returns (choice, last model, number of calls, steps, error for the user).
+    """
+    steps: list[dict] = []
+    calls = 0
+    note = ""
+    while True:
+        calls += 1
+        try:
+            choice = client.choose(SYSTEM_INSTRUCTION, text, declarations())
+        except GeminiError as failure:
+            steps.append(
+                {
+                    "label": f"요청 해석 ({client.model}{note})",
+                    "status": "failed",
+                    "detail": str(failure),
+                }
+            )
+            temporary = isinstance(failure, GeminiUnavailable | GeminiRateLimited)
+            other = client.fallback() if temporary and calls < calls_left else None
+            if other is not None:
+                client, note = other, ", 대체 모델"
+                continue
+            if isinstance(failure, GeminiRateLimited):
+                error = "Gemini 무료 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+            elif temporary:
+                error = f"지금 AI 모델이 응답하지 않습니다. ({failure})"
+            else:
+                error = f"Gemini 호출 실패: {failure}"
+            return Choice(calls=[], text=None), client.model, calls, steps, error
+        steps.append({"label": f"요청 해석 ({client.model}{note})", "status": "done"})
+        return choice, client.model, calls, steps, None
+
+
+def _run_calls(
+    cfg: Settings, calls: list[ToolCall], put_pending: Callable[[tuple[str, dict]], str]
+) -> tuple[list[str], list[dict], list[dict], list[dict]]:
+    """Validate and run proposed tools: (chosen names, steps, results, pending actions)."""
+    chosen: list[str] = []
     steps: list[dict] = []
     results: list[dict] = []
     pending: list[dict] = []
-    error: str | None = None
-    choice = Choice(calls=[], text=None)
-    if masked_count:
-        steps.append({"label": f"숫자 {masked_count}개를 가리고 전송", "status": "done"})
-    try:
-        choice = client.choose(SYSTEM_INSTRUCTION, compose_input(history, masked), declarations())
-        steps.append({"label": f"요청 해석 ({client.model})", "status": "done"})
-    except GeminiError as failure:
-        error = (
-            "Gemini 무료 한도에 도달했습니다. 잠시 후 다시 시도하세요."
-            if isinstance(failure, GeminiRateLimited)
-            else f"Gemini 호출 실패: {failure}"
-        )
-        steps.append({"label": "요청 해석 (Gemini)", "status": "failed", "detail": str(failure)})
-
-    calls = choice.calls
     if len(calls) > MAX_TOOL_CALLS:
         steps.append(
             {
@@ -126,7 +138,6 @@ def handle_message(
             }
         )
         calls = calls[:MAX_TOOL_CALLS]
-    chosen: list[str] = []
     for call in calls:
         spec = get_tool(call.name)
         if spec is None:
@@ -166,21 +177,67 @@ def handle_message(
             continue
         results.append({"tool": spec.name, **result})
         steps.append({"label": f"{spec.name} 실행 (로컬)", "status": "done"})
+    return chosen, steps, results, pending
 
+
+def handle_message(
+    cfg: Settings,
+    message: str,
+    *,
+    client_factory: Callable[[], GeminiClient],
+    history: deque,
+    put_pending: Callable[[tuple[str, dict]], str],
+    now: datetime | None = None,
+) -> dict:
+    """Process one chat message. Raises ValueError for bad input. Requests no rule handles also
+    raise ChatLimitReached for the cap and GeminiNotConfigured if there is no key. Gemini/tool
+    failures are returned in the result."""
+    started = time.monotonic()
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    message = message.strip()
+    if not message:
+        raise ValueError("Message is empty")
+    if len(message) > MAX_MESSAGE_CHARS:
+        raise ValueError(f"Message is longer than {MAX_MESSAGE_CHARS} characters")
+
+    masked, masked_count = mask_numbers(message)
+    steps: list[dict] = []
+    rule = route(message)
+    if rule is not None:  # nothing is sent; works without a key and past the daily cap
+        choice, model, gemini_calls, error = Choice([ToolCall(*rule)], None), None, 0, None
+        steps.append({"label": "정해진 요청으로 바로 처리 (AI 호출 없음)", "status": "done"})
+        sent_text, masked_count = None, 0
+    else:
+        limit = daily_limit()
+        calls_left = limit - used_today(cfg, now)
+        if calls_left <= 0:
+            raise ChatLimitReached(f"Daily chat limit reached ({limit} Gemini calls)")
+        client = client_factory()  # GeminiNotConfigured propagates before anything is sent
+        if masked_count:
+            steps.append({"label": f"숫자 {masked_count}개를 가리고 전송", "status": "done"})
+        choice, model, gemini_calls, tried, error = _choose(
+            client, compose_input(history, masked), calls_left
+        )
+        steps += tried
+        sent_text = masked
+
+    chosen, ran, results, pending = _run_calls(cfg, choice.calls, put_pending)
+    steps += ran
     text = choice.text if choice.text and not results and not pending else None
     if error is None:
         history.append((masked, chosen))
     status = "failed" if error else ("answered" if results or pending or text else "no_action")
+    run_id = secrets.token_urlsafe(12)
     add_run(
         runs_db(cfg),
         {
             "id": run_id,
             "at": now.isoformat(),
             "original_text": message,
-            "sent_text": masked,
+            "sent_text": sent_text,
             "masked": masked_count,
-            "model": client.model,
-            "gemini_called": True,
+            "model": model,
+            "gemini_called": gemini_calls,
             "status": status,
             "tools": chosen,
             "error": error,
@@ -189,9 +246,9 @@ def handle_message(
     )
     return {
         "run_id": run_id,
-        "sent_text": masked,
+        "sent_text": sent_text,
         "masked_count": masked_count,
-        "model": client.model,
+        "model": model,
         "steps": steps,
         "results": results,
         "pending": pending,

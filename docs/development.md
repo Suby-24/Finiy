@@ -49,7 +49,7 @@ scripts/dev.sh --demo   # 임시 폴더의 합성 데이터(종료 시 삭제), 
 ## 채팅 (Gemini 무료 등급)
 
 - Gemini는 채팅 문장(금액·수량 숫자는 `[금액]`·`[수량]`으로 가림)과 고정된 도구 목록만 받아 실행할 도구를 고릅니다. 자산 수치와 도구 결과는 Gemini로 보내지 않고 화면에서 로컬로 보여 줍니다.
-- 키: AI Studio에서 무료 키를 발급해 프로젝트 루트 `.env`(Git 제외)에 넣고 `set -a && source .env && set +a && scripts/dev.sh`로 실행합니다(`.env`는 자동으로 읽지 않음). python.org Python에서 HTTPS 인증서 오류가 나면 `Install Certificates.command`를 한 번 실행합니다. 모델은 `GEMINI_MODEL`(기본 `gemini-3.6-flash`), 일일 호출 상한은 `FINIY_GEMINI_DAILY_LIMIT`(기본 100).
+- 키: AI Studio에서 무료 키를 발급해 프로젝트 루트 `.env`(Git 제외)에 넣고 `set -a && source .env && set +a && scripts/dev.sh`로 실행합니다(`.env`는 자동으로 읽지 않음). python.org Python에서 HTTPS 인증서 오류가 나면 `Install Certificates.command`를 한 번 실행합니다. 모델은 `GEMINI_MODEL`(기본 `gemini-3.6-flash`), 일일 호출 상한은 `FINIY_GEMINI_DAILY_LIMIT`(기본 100). 혼잡·시간 초과 때 한 번 부르는 대체 모델은 `GEMINI_FALLBACK_MODEL`(기본 `gemini-3.5-flash-lite`, 빈 값이면 끔)이며 호출 2회로 셉니다. 요청에 `thinking_level: minimal`을 보내므로 이를 지원하는 모델을 지정하세요. "내 포트폴리오 평가해줘"처럼 정해진 문장은 키 없이도 규칙으로 처리합니다(`docs/chat-reliability-draft.md`).
 - 무료 등급 약관: 입력·응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있으며, 개인·민감 정보를 보내지 말라고 안내합니다.
 - 채팅으로는 잔고·상한을 바꾸지 않습니다(화면으로 안내). 가격·뉴스 갱신은 채팅 안 확인 카드에서 승인해야 실행됩니다.
 - 실행 기록은 `data/private/agent_runs.sqlite3`(원문 포함, 로컬 전용)에 남습니다.

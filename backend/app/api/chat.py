@@ -12,6 +12,7 @@ from app.agent.orchestrator import (
     runs_db,
     used_today,
 )
+from app.agent.quick_route import QUICK_REQUESTS
 from app.agent.run_log import list_runs
 from app.api.deps import settings
 from app.api.errors import ApiError
@@ -50,6 +51,7 @@ def chat_status(cfg: Settings = Depends(settings)) -> dict:
         "daily_limit": daily_limit(),
         "used_today": used_today(cfg),
         "max_chars": MAX_MESSAGE_CHARS,
+        "quick_requests": list(QUICK_REQUESTS),  # work without Gemini
     }
 
 

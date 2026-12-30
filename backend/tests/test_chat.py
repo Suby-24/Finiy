@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.demo import seed
-from app.providers.gemini import GeminiClient, GeminiNotConfigured
+from app.providers.gemini import GeminiClient, GeminiNotConfigured, GeminiUnavailable
 from app.schemas.market import PriceQuote
 from tests.api_helpers import ApiClient
 
@@ -20,12 +20,19 @@ class FakeGemini:
     def post(self, url, headers, body, timeout):
         self.sent.append(json.loads(body))
         response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
         if isinstance(response, int):
             return response, b"{}"
         return 200, json.dumps(response).encode()
 
     def factory(self):
         return GeminiClient(api_key="test-key", model="fake-model", http_post=self.post)
+
+    def factory_with_fallback(self):
+        return GeminiClient(
+            api_key="test-key", model="main", http_post=self.post, fallback_model="spare"
+        )
 
 
 def call(name, **args):
@@ -49,7 +56,7 @@ def chat(api, message):
 
 def test_read_tool_runs_locally_and_results_not_sent(api) -> None:
     fake = use(api, FakeGemini({"steps": [call("get_portfolio_report")]}))
-    body = chat(api, "내 포트폴리오 평가해줘").json()
+    body = chat(api, "내 포트폴리오가 어떤지 평가해줘").json()
     assert [r["tool"] for r in body["results"]] == ["get_portfolio_report"]
     assert body["results"][0]["data"]["report"]["status"] == "complete"
     assert body["pending"] == [] and body["error"] is None
@@ -198,3 +205,65 @@ def test_chat_requires_local_origin(api) -> None:
         api.post("/api/chat", json={"message": "x"}, origin="https://evil.example").status_code
         == 403
     )
+
+
+def test_rule_request_needs_no_gemini_key_or_quota(api, monkeypatch) -> None:
+    def missing():
+        raise GeminiNotConfigured("Set GEMINI_API_KEY")
+
+    monkeypatch.setenv("FINIY_GEMINI_DAILY_LIMIT", "0")
+    api.app.state.gemini_factory = missing
+    for message in api.get("/api/chat/status").json()["quick_requests"]:
+        body = chat(api, message).json()
+        assert body["error"] is None and len(body["results"]) == 1
+        assert body["sent_text"] is None and body["model"] is None
+    run = api.get("/api/chat/runs").json()["runs"][0]
+    assert run["gemini_called"] == 0 and run["sent_text"] is None and run["status"] == "answered"
+    assert api.get("/api/chat/status").json()["used_today"] == 0
+
+
+def test_rule_request_is_kept_as_context_for_the_next_call(api) -> None:
+    fake = use(api, FakeGemini({"steps": [call("get_news")]}))
+    chat(api, "VOO 차트 보여줘")
+    chat(api, "그 종목 소식도")
+    assert "- VOO 차트 보여줘 -> get_chart_analysis" in fake.sent[0]["input"]
+
+
+@pytest.mark.parametrize("failure", [408, 429, 500, 503, GeminiUnavailable("No answer")])
+def test_temporary_failure_uses_the_fallback_once(api, failure) -> None:
+    fake = FakeGemini(failure, {"steps": [call("get_balance")]})
+    api.app.state.gemini_factory = fake.factory_with_fallback
+    body = chat(api, "현금 $1,500 말고 잔고 좀 볼 수 있을까").json()
+    assert body["error"] is None and body["model"] == "spare"
+    assert [r["tool"] for r in body["results"]] == ["get_balance"]
+    assert [sent["model"] for sent in fake.sent] == ["main", "spare"]
+    for sent in fake.sent:
+        assert sent["store"] is False
+        assert sent["generation_config"] == {"thinking_level": "minimal"}
+        assert "1,500" not in json.dumps(sent, ensure_ascii=False)
+    assert api.get("/api/chat/status").json()["used_today"] == 2
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+def test_permanent_failure_does_not_use_the_fallback(api, status) -> None:
+    fake = FakeGemini(status)
+    api.app.state.gemini_factory = fake.factory_with_fallback
+    assert "Gemini 호출 실패" in chat(api, "안녕").json()["error"]
+    assert len(fake.sent) == 1
+
+
+def test_both_models_failing_is_reported_once(api) -> None:
+    fake = FakeGemini(503, 503)
+    api.app.state.gemini_factory = fake.factory_with_fallback
+    body = chat(api, "안녕").json()
+    assert "응답하지 않습니다" in body["error"] and body["results"] == []
+    assert [s["status"] for s in body["steps"]] == ["failed", "failed"]
+    assert api.get("/api/chat/runs").json()["runs"][0]["gemini_called"] == 2
+
+
+def test_fallback_respects_the_daily_limit(api, monkeypatch) -> None:
+    monkeypatch.setenv("FINIY_GEMINI_DAILY_LIMIT", "1")
+    fake = FakeGemini(503)
+    api.app.state.gemini_factory = fake.factory_with_fallback
+    assert "응답하지 않습니다" in chat(api, "안녕").json()["error"]
+    assert len(fake.sent) == 1 and chat(api, "안녕").status_code == 429
