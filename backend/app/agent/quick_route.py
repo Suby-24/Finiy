@@ -9,7 +9,7 @@ import re
 import unicodedata
 
 # Shown on the chat screen; every one must be handled by a rule (tested).
-QUICK_REQUESTS = ("내 포트폴리오 평가해줘", "비중 상한 넘은 종목 있어?", "최근 뉴스 보여줘")
+QUICK_REQUESTS = ("내 포트폴리오 평가해줘", "비중 조절안 보여줘", "최근 뉴스 보여줘")
 
 # Finance words that look like tickers. Some are real tickers too; Gemini decides those.
 _NOT_TICKERS = frozenset(
@@ -38,6 +38,14 @@ _RULES = [
         ),
         ("get_balance", rf"{_MY}(?:잔고|보유\s?종목|보유\s?현황){_P}{_ASK}"),
         (
+            "get_rebalance_plan",
+            rf"{_MY}(?:비중\s?)?(?:조절안|조정안|리밸런싱(?:안)?|재분배(?:안)?){_P}{_ASK}",
+        ),
+        (
+            "get_rebalance_plan",
+            r"상한(?:에|을)?\s?맞추려면\s?(?:몇\s?주(?:를)?\s?)?팔아야\s?(?:해|돼|하나|하나요)",
+        ),
+        (
             "get_news",
             rf"{_MY}(?:최근\s?)?(?:보유\s?종목\s?)?(?:최근\s?)?뉴스{_P}{_ASK}",
         ),
@@ -46,6 +54,7 @@ _RULES = [
         ("get_prices", rf"{_TICKER}\s(?:현재\s?)?(?:가격|시세|주가){_P}{_ASK}"),
         ("get_chart_analysis", rf"{_TICKER}\s차트(?:\s?분석)?{_P}{_ASK}"),
         ("get_financials", rf"{_TICKER}\s재무제표{_P}{_ASK}"),
+        ("get_combined_analysis", rf"{_TICKER}\s종합\s?분석{_P}{_ASK}"),
         ("get_financial_report", rf"{_TICKER}\s재무(?:\s?(?:분석|상태|요약))?{_P}{_ASK}"),
     )
 ]

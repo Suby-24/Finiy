@@ -10,6 +10,8 @@ from app.services.balance_store import load_balance
 from app.services.limits_store import load_limits
 from app.services.news import collect_news, deduplicate
 from app.services.portfolio_report import build_portfolio_report
+from app.services.rebalance import empty_plan, plan_rebalance
+from app.services.targets_store import load_targets
 from app.services.tickers import normalize_ticker
 
 
@@ -32,6 +34,22 @@ def report_payload(balance_db: Path, market_db: Path) -> dict:
         default_limit=limits["default_pct"],
     )
     return {"report": result.model_dump(mode="json"), "limits": limits}
+
+
+def rebalance_payload(balance_db: Path, market_db: Path) -> dict:
+    """6a plan from the saved balance, cached prices, caps and targets."""
+    limits = load_limits(balance_db)
+    default, per_ticker = limits.as_strings()
+    report = build_portfolio_report(
+        balance_db, market_db, weight_limits=per_ticker, default_limit=default
+    )
+    if report.status != "complete" or report.valuation is None:
+        plan = empty_plan(report.status if report.status == "no_balance" else "incomplete")
+        return {"plan": plan.model_dump(mode="json"), "missing_prices": report.missing_prices}
+    plan = plan_rebalance(
+        report.valuation, limits.default_pct, limits.per_ticker, load_targets(balance_db)
+    )
+    return {"plan": plan.model_dump(mode="json"), "missing_prices": []}
 
 
 def news_payload(

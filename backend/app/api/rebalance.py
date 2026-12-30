@@ -10,9 +10,7 @@ from app.config import Settings
 from app.services.balance_store import initialize_balance_db
 from app.services.daily_bars import load_bars
 from app.services.limits_store import load_limits
-from app.services.overview import held_tickers
-from app.services.portfolio_report import build_portfolio_report
-from app.services.rebalance import empty_plan, plan_rebalance
+from app.services.overview import held_tickers, rebalance_payload
 from app.services.recommended_limits import recommend_limit
 from app.services.targets_store import (
     MAX_TARGETS,
@@ -31,18 +29,7 @@ def _targets_json(targets: dict) -> dict[str, str]:
 
 @router.get("/rebalance")
 def rebalance(cfg: Settings = Depends(settings)) -> dict:
-    limits = load_limits(cfg.balance_db)
-    default, per_ticker = limits.as_strings()
-    report = build_portfolio_report(
-        cfg.balance_db, cfg.market_db, weight_limits=per_ticker, default_limit=default
-    )
-    if report.status != "complete" or report.valuation is None:
-        plan = empty_plan(report.status if report.status == "no_balance" else "incomplete")
-        return {"plan": plan.model_dump(mode="json"), "missing_prices": report.missing_prices}
-    plan = plan_rebalance(
-        report.valuation, limits.default_pct, limits.per_ticker, load_targets(cfg.balance_db)
-    )
-    return {"plan": plan.model_dump(mode="json"), "missing_prices": []}
+    return rebalance_payload(cfg.balance_db, cfg.market_db)
 
 
 class TargetsPreviewRequest(BaseModel):

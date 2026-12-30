@@ -14,6 +14,7 @@ from app.services.financial_store import load
 from app.services.signal_score import score_signal
 
 QUALITY_MIN = 75
+SIGNAL_MISSING = "종목과 SPY의 일봉이 충분한지 확인하세요."  # about the buy signal only
 
 
 class Close(NamedTuple):
@@ -75,7 +76,7 @@ def summarize(financial: dict | None, signal: SignalScore | None, filed: str | N
     if not signal:
         warnings.append("기술적 분석 탭에서 일봉을 받아 주세요.")
     elif buy is None:
-        warnings.append("종목과 SPY의 일봉이 충분한지 확인하세요.")
+        warnings.append(SIGNAL_MISSING)
     if signal and "stale_bars" in signal.warnings and (not financial or before):
         warnings.append("일봉이 오래됐습니다. 표시된 날짜 기준의 결과입니다.")
     if financial:

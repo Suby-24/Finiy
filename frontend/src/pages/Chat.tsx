@@ -1,4 +1,6 @@
 import { ChartResultCard, type ChartToolResult } from "../components/ChartResultCard";
+import { CombinedResultCard, type CombinedToolResult } from "../components/CombinedResultCard";
+import { RebalanceResultCard, type RebalanceToolResult } from "../components/RebalanceResultCard";
 import { FinancialView } from "../components/FinancialAnalysis";
 import { type ReactNode, useState } from "react";
 import { ApiFailure, api } from "../api/client";
@@ -155,10 +157,14 @@ function RunDetails({ steps }: { steps: ChatStep[] }) {
   );
 }
 
-function ResultCard({ result }: { result: ChatResult | ChartToolResult }) {
+function ResultCard({ result }: { result: ChatResult | ChartToolResult | CombinedToolResult | RebalanceToolResult }) {
   switch (result.kind) {
     case "chart":
       return <ChartResultCard data={result.data} />;
+    case "combined":
+      return <CombinedResultCard data={result.data} />;
+    case "rebalance":
+      return <RebalanceResultCard data={result.data} />;
     case "financials":
     case "financial_report":
       return result.data ? <FinancialView data={result.data} raw={result.kind==="financials"} compact/> : <p>저장된 재무 자료가 없습니다. 종목을 지정해 재무 갱신을 요청하세요.</p>;
