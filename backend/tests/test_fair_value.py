@@ -1,4 +1,4 @@
-"""Synthetic figures only; expected values follow docs/fair-value-draft.md section 27."""
+"""Synthetic figures only; expected values follow docs/done/fair-value-draft.md section 27."""
 
 from decimal import Decimal as D
 from statistics import median

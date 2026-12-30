@@ -1,4 +1,6 @@
-"""Forward record of the buy score (docs/backtest-validation-draft.md, user decision 2026-12-07).
+"""Forward record of the buy score (docs/done/backtest-validation-draft.md).
+
+User decision 2026-12-07.
 
 - After a successful daily-bar refresh, each refreshed ticker (not SPY) gets one record per ISO
   week of its last bar: the five variable scores, the default weights in force, the buy score

@@ -180,7 +180,7 @@ export interface ChatStep {
   detail?: string;
 }
 
-// Own unvalidated yardstick (docs/financial-score-draft.md); not a fair value or a signal.
+// Own unvalidated yardstick (docs/done/financial-score-draft.md); not a fair value or a signal.
 export interface FinancialAxis {
   score:string|null; coverage:string; held_reasons:string[]; missing:string[]; areas:Record<string,string|null>;
 }
@@ -189,7 +189,7 @@ export interface FinancialScore {
   items:{key:string; axis:"quality"|"price"; area:string; weight:number; score:string|null; note:string|null}[];
 }
 
-/** docs/fair-value-draft.md section 27. Reference values, not a buy price or a forecast. */
+/** docs/done/fair-value-draft.md section 27. Reference values, not a buy price or a forecast. */
 export interface FairValue {
   version:string; status:"ok"|"current_only"|"held"; reason:string|null; state:"sound"|"peak"|"weak"|null;
   basis:{end:string; quarters:boolean; eps:string; earnings:string|null; cash_ratio:string|null; free_cash:string|null}|null;

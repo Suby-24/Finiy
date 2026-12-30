@@ -85,7 +85,7 @@ class ChartArgs(BaseModel):
 | `frontend/src/pages/Chat.tsx` | `chart` 결과 연결, 화면 이름 추가 |
 | `frontend/src/lib/chartLabels.ts` | 신규. 분석 화면과 카드가 함께 쓰는 기간·수익률·경고 문구 |
 | `frontend/src/pages/Analysis.tsx` | 위 문구를 새 파일에서 가져오기 |
-| `docs/orchestrator-draft.md` | 도구 목록 갱신 |
+| `docs/done/orchestrator-draft.md` | 도구 목록 갱신 |
 
 `backend/app/agent/`는 바꾸지 않는다. 지시문은 이미 매수·매도 권유를 금지한다.
 

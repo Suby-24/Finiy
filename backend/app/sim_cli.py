@@ -1,4 +1,4 @@
-"""Trade simulation of the 6e rules on long Stooq history (docs/trade-sim-draft.md).
+"""Trade simulation of the 6e rules on long Stooq history (docs/done/trade-sim-draft.md).
 
 Run from backend/ after `history_cli scan`:
     ../.venv/bin/python -m app.sim_cli --count 300 --seed 0

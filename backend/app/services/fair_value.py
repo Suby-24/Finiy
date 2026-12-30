@@ -1,6 +1,6 @@
 """What the current price assumes, and the price range filed earnings support.
 
-Rules: docs/fair-value-draft.md section 27. Reference values from past filings, not a buy price
+Rules: docs/done/fair-value-draft.md section 27. Reference values from past filings, not a buy price
 and not a forecast. All arithmetic is Decimal; no storage and no network.
 """
 

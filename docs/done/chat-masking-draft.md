@@ -83,7 +83,7 @@
 | `backend/app/agent/orchestrator.py` | Gemini 지시문의 가림 표시 목록에 빠져 있는 `[비율]` 추가 |
 | `backend/tests/test_masking.py` | 9절 테스트 추가 |
 | `backend/tests/test_chat.py` | 전송 내용과 대화 이력에 원래 숫자가 없는지 확인 |
-| `docs/orchestrator-draft.md` | 8절 가림 규칙 갱신 |
+| `docs/done/orchestrator-draft.md` | 8절 가림 규칙 갱신 |
 
 새 의존성, API, DB, 화면 변경은 없다. 화면의 "Gemini로 보낸 문장"에는 새 결과가 그대로 표시된다. 원문은 지금처럼 로컬 기록에만 남는다.
 

@@ -1,4 +1,4 @@
-"""Buy/sell rule scores from daily bars (docs/signal-score-draft.md).
+"""Buy/sell rule scores from daily bars (docs/done/signal-score-draft.md).
 
 These are results of rules the user defined, not investment advice. All trades are manual.
 """
@@ -47,7 +47,10 @@ class SignalScore(BaseModel):
 
 
 class SupportBreak(BaseModel):
-    """A close below the nearest swing support seen the day before (docs/support-break-draft.md)."""
+    """A close below the nearest swing support seen the day before.
+
+    Rules: docs/done/support-break-draft.md.
+    """
 
     break_date: date
     support: Decimal  # nearest swing support below the previous close, from the 252 bars before
@@ -59,7 +62,10 @@ SellPriceKey = Literal["review", "resistance", "year_high", "support"]
 
 
 class SellPriceLevel(BaseModel):
-    """One sell-side price reference (docs/sell-price-draft.md). `price` None means none found."""
+    """One sell-side price reference (docs/done/sell-price-draft.md).
+
+    `price` None means none found.
+    """
 
     key: SellPriceKey
     price: Decimal | None
@@ -135,7 +141,7 @@ class BacktestResult(BaseModel):
     results: list[WeightSetResult]
 
 
-# Validation (docs/backtest-validation-draft.md)
+# Validation (docs/done/backtest-validation-draft.md)
 IntervalVerdict = Literal["positive", "negative", "unclear", "few_samples", "not_computable"]
 SplitMethod = Literal["tickers", "time"]
 

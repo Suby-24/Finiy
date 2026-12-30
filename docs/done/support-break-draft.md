@@ -4,7 +4,7 @@
 
 ## 1. 배경과 확정 사항 (2026-12-13 사용자 결정)
 
-- 매매 모의실험(`docs/trade-sim-draft.md`)에서 매도 점수 70 기준 매도는 비교한 매도 규칙 가운데 성적이 가장 낮았다. 지지선 이탈 매도가 가장 나았다(표본에 따라 차이 있음).
+- 매매 모의실험(`docs/done/trade-sim-draft.md`)에서 매도 점수 70 기준 매도는 비교한 매도 규칙 가운데 성적이 가장 낮았다. 지지선 이탈 매도가 가장 나았다(표본에 따라 차이 있음).
 - 화면의 보유 종목 매도 판정을 **지지선 이탈 경고**로 바꾼다.
 - 기준 지지선: **최근 5거래일 이탈**. 화면에는 매수일 기록이 없어 모의실험처럼 매수 때의 지지선을 고정할 수 없다.
 - 매도 점수: 판정 배지는 없애고 **숫자만 참고로 남긴다**.
@@ -31,7 +31,7 @@
 
   ```python
   class SupportBreak(BaseModel):
-      """A close below the nearest swing support seen the day before (docs/support-break-draft.md)."""
+      """A close below the nearest swing support seen the day before (docs/done/support-break-draft.md)."""
 
       break_date: date
       support: Decimal  # nearest swing support below the previous close, from the 252 bars before
@@ -81,5 +81,5 @@
 
 ## 5. 문서
 
-- `docs/signal-score-draft.md`에 화면 매도 판정 변경을 한 줄 추가한다.
+- `docs/done/signal-score-draft.md`에 화면 매도 판정 변경을 한 줄 추가한다.
 - `docs/architecture.md`의 6e 설명과 `README.md`·`README.en.md`의 매도 점수 문장을 같은 내용으로 고친다.

@@ -1,4 +1,6 @@
-"""Filed figures for the fair-value rules (docs/fair-value-draft.md section 27). Extraction only.
+"""Filed figures for the fair-value rules (docs/done/fair-value-draft.md section 27).
+
+Extraction only.
 
 Annual values come from the original 10-K. The latest 10-Q adds the change between this year's
 and last year's year-to-date figures, so annual + change covers the last four quarters.

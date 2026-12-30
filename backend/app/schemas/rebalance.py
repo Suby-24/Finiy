@@ -1,4 +1,4 @@
-"""6a weight adjustment plan (docs/rebalance-draft.md). Calculation only: no orders.
+"""6a weight adjustment plan (docs/done/rebalance-draft.md). Calculation only: no orders.
 
 Weights are % of total assets including cash. All trades are placed by the user.
 """

@@ -1,4 +1,4 @@
-"""Synthetic data only; expected values follow docs/financial-score-draft.md."""
+"""Synthetic data only; expected values follow docs/done/financial-score-draft.md."""
 
 import json
 from decimal import Decimal as D

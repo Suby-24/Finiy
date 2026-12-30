@@ -1,4 +1,6 @@
-"""Buy/sell rule scores for the analysis screen (docs/signal-score-draft.md). Disabled in demo mode.
+"""Buy/sell rule scores for the analysis screen (docs/done/signal-score-draft.md).
+
+Disabled in demo mode.
 
 Only POST /api/signal/bars/refresh contacts Massive (tickers and a date window only); it also
 adds the weekly forward records in signal.sqlite3. Scores read the local cache. Backtests,

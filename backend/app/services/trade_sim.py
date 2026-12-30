@@ -1,6 +1,6 @@
 """Trade simulation of the 6e buy/sell rules on past daily bars. Pure functions: no I/O.
 
-docs/trade-sim-draft.md (approved 2026-12-13):
+docs/done/trade-sim-draft.md (approved 2026-12-13):
 - Signals: weekly, from the last bar of each ISO week, using bars up to that day only.
 - Buy: buy_candidate, not sell_review the same day, liquid that day, not held. Next trading
   day's open. Up to `slots` holdings; more candidates than free slots -> higher buy score first,

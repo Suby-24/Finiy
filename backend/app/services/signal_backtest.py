@@ -1,6 +1,6 @@
 """Backtest of the buy score on stored daily bars. Pure functions: no I/O, no network.
 
-Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md, sections 5 and 9):
+Rules agreed with the user on 2026-12-04 (docs/done/signal-score-draft.md, sections 5 and 9):
 - One sample per ticker per week: the week's last trading day. Scores use only bars up to
   that day (the same `score_signal` as the screen). Samples with any variable not
   computable are skipped and counted.
@@ -11,8 +11,9 @@ Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md, sections 5
 - Stats per bucket: samples, tickers, mean, median, share of positive excess.
   ROUND_HALF_UP, 2 decimals. Fewer than 30 samples is flagged.
 Samples of one ticker overlap in time, so they are not independent. Results are reference only.
-- Spread = 70+ mean minus under-50 mean (%p). Its 95% interval (docs/backtest-validation-draft.md;
-  user decisions 2026-12-07 and 2026-12-13): two bootstraps of 2,000 rounds each, one
+- Spread = 70+ mean minus under-50 mean (%p). Its 95% interval
+  (docs/done/backtest-validation-draft.md; user decisions 2026-12-07 and
+  2026-12-13): two bootstraps of 2,000 rounds each, one
   resampling whole tickers (seed 0, keeps a ticker's overlapping samples together) and one
   resampling calendar half-years of the sample date (seed 1, keeps weeks in which many tickers
   move together). The wider of the two intervals is used (method ticker_and_time). With fewer

@@ -3,7 +3,7 @@
 Common requests are matched by rules without any call (quick_route.py). For the rest Gemini sees
 masked text and never receives asset data or tool results (user decision for the free tier). One
 Gemini call per message plus at most one on the fallback model, at most MAX_TOOL_CALLS tools,
-external tools wait for the user's confirmation. See docs/chat-reliability-draft.md.
+external tools wait for the user's confirmation. See docs/done/chat-reliability-draft.md.
 """
 
 import os

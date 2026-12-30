@@ -1,4 +1,6 @@
-"""Fundamental quality and price scores from annual 10-K metrics (docs/financial-score-draft.md).
+"""Fundamental quality and price scores from annual 10-K metrics.
+
+Rules: docs/done/financial-score-draft.md.
 
 Finiy's own unvalidated yardstick: not a fair value, a forecast or a trading signal.
 """

@@ -1,4 +1,4 @@
-"""Pick a tool for common requests without the LLM (docs/chat-reliability-draft.md, section 3).
+"""Pick a tool for common requests without the LLM (docs/done/chat-reliability-draft.md, section 3).
 
 A rule applies only when the whole sentence matches. Anything else returns None and goes to
 Gemini, so a wrong guess is avoided at the cost of covering fewer phrasings. Refreshing data,

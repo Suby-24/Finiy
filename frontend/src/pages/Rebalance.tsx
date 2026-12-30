@@ -5,7 +5,7 @@ import { Badge, Card, ErrorBox, Loading, Notice } from "../components/ui";
 import { formatPct, formatUsd, n } from "../lib/format";
 import { ACTION_LABEL, REASON_LABEL, warningText } from "../lib/rebalanceLabels";
 
-// Display only: the plan is calculated and rounded by the Python backend (docs/rebalance-draft.md).
+// Display only: the plan is calculated and rounded by the Python backend (docs/done/rebalance-draft.md).
 
 /** Plan card and target editor. `version` changes when the dashboard reloads (caps saved). */
 export function RebalanceSection({ tickers, version }: { tickers: string[]; version: string }) {

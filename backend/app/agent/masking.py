@@ -3,7 +3,7 @@
 Every digit is hidden except the few expressions a request needs: dates, short periods, ranks
 and ticker counts, index names, SEC form names and 52-week highs/lows. Numbers written as words
 are hidden only with a unit or a large place value, so ordinary words survive. Rules and known
-limits: docs/chat-masking-draft.md. The original text stays only in the local run log.
+limits: docs/done/chat-masking-draft.md. The original text stays only in the local run log.
 """
 
 import re

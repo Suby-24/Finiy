@@ -1,6 +1,6 @@
 """Buy/sell rule scores from stored daily bars. Pure functions: no I/O, no network.
 
-Rules agreed with the user on 2026-12-04 (docs/signal-score-draft.md):
+Rules agreed with the user on 2026-12-04 (docs/done/signal-score-draft.md):
 - Buy score = weighted sum of five 0-100 variable scores. Default weights A1/A3/B1/B2/C1 =
   0/0/0/30/70 (user decision 2026-12-05 after backtest run 5; was 25/25/25/10/15):
   A1 position in the 52-week (252-bar) high..low range from daily highs/lows: low 100, high 0.

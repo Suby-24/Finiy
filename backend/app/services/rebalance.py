@@ -1,6 +1,6 @@
 """6a weight adjustment plan. Pure functions: no I/O, no network, no orders.
 
-Rules (docs/rebalance-draft.md; user choices 2026-12-11, details approved 2026-12-13):
+Rules (docs/done/rebalance-draft.md; user choices 2026-12-11, details approved 2026-12-13):
 - Effective target = min(target, limit). Weights use unrounded values; T stays fixed.
 - Over its limit: sell ceil((V - L*T) / P) whole shares so the weight ends at or under L.
 - With a target: |weight - target| <= band does nothing; above sells round_half_up shares,

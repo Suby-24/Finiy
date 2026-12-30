@@ -1,4 +1,4 @@
-"""Chart statistics for chat (docs/chart-chat-tool-draft.md). Local cache only, no network.
+"""Chart statistics for chat (docs/done/chart-chat-tool-draft.md). Local cache only, no network.
 
 Buy and sell scores are left out on purpose: a verdict in a chat answer reads as advice.
 """

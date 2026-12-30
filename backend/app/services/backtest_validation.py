@@ -1,4 +1,6 @@
-"""Split-sample validation of the buy score (docs/backtest-validation-draft.md). Pure functions.
+"""Split-sample validation of the buy score (docs/done/backtest-validation-draft.md).
+
+Pure functions.
 
 Rules agreed with the user on 2026-12-07:
 - Two splits, both reported. Choose 70% / confirm 30%.

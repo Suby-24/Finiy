@@ -35,7 +35,7 @@ INSTANT = {
     "cash_equivalents",
     "shares_outstanding",
 }
-# Used only when the standard tag has no value (docs/financial-score-draft.md section 5).
+# Used only when the standard tag has no value (docs/done/financial-score-draft.md section 5).
 CAPEX_FALLBACK = "PaymentsToAcquireProductiveAssets"
 TOTAL_EQUITY = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
 SHARES_ISSUED = "CommonStockSharesIssued"

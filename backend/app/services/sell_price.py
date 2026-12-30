@@ -1,6 +1,6 @@
 """Sell-side price references from stored daily bars. Pure functions: no I/O, no network.
 
-docs/sell-price-draft.md (AI-recommended design, user instruction 2026-12-11):
+docs/done/sell-price-draft.md (AI-recommended design, user instruction 2026-12-11):
 - review: lowest price (whole cents) at which the 6e sell score reaches 70, holding today's
   52-week high/low and SMA200 fixed (a one-close approximation).
 - resistance: nearest swing level at or above the close in the last 252 bars.
@@ -9,7 +9,7 @@ docs/sell-price-draft.md (AI-recommended design, user instruction 2026-12-11):
 - User review 2026-12-13: when the review price is more than 50% above the close, the nearest
   resistance becomes the primary reference (if one exists); with no swing support below,
   the 52-week low is the support to re-check (basis "year_low").
-- Support break (docs/support-break-draft.md, approved 2026-12-13): the most recent of the last
+- Support break (docs/done/support-break-draft.md, approved 2026-12-13): the most recent of the last
   5 bars whose close is below the nearest swing support under the previous close, found in the
   252 bars before that day. No support or fewer than 252 earlier bars -> that day is not judged.
 Prices 2 decimals, percents 2 decimals, ROUND_HALF_UP. Results of user rules, not advice.

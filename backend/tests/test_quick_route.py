@@ -1,4 +1,4 @@
-"""Rule routing of common chat requests (docs/chat-reliability-draft.md, section 3)."""
+"""Rule routing of common chat requests (docs/done/chat-reliability-draft.md, section 3)."""
 
 import pytest
 

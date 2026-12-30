@@ -1,6 +1,6 @@
 """Long daily history from a Stooq bulk zip, for command-line backtests only (no network).
 
-docs/stooq-history-draft.md (user choices 2026-12-13):
+docs/done/stooq-history-draft.md (user choices 2026-12-13):
 - The zip the user downloaded stays as is; files are read from it without extracting.
 - Bars go to a separate database (Settings.history_db), never the market cache or the screens.
 - Universe: US stocks and ETFs that were liquid at least once since the start date.

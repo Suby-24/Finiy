@@ -44,16 +44,16 @@ scripts/dev.sh --demo   # 임시 폴더의 합성 데이터(종료 시 삭제), 
 - 잔고 저장과 상한 변경은 서버가 보관한 미리보기(10분, 1회용)를 확인 체크 후 저장하며, 변경 전 백업을 만듭니다.
 - `/api/*`는 127.0.0.1·localhost Host만 받고, 변경 요청은 로컬 화면 Origin과 JSON만 허용합니다. 같은 컴퓨터의 다른 프로그램까지 막지는 않습니다.
 - 가격·뉴스 갱신(외부 연결)은 `MASSIVE_API_KEY`가 있을 때만 활성화됩니다. 실제 Massive 호출은 2026-11-28 AAPL로 확인했습니다.
-- API 설계: `docs/screen-api-draft.md`, 화면 디자인 결정: `frontend/README.md`.
+- API 설계: `docs/done/screen-api-draft.md`, 화면 디자인 결정: `frontend/README.md`.
 
 ## 채팅 (Gemini 무료 등급)
 
 - Gemini는 채팅 문장(금액·수량 숫자는 `[금액]`·`[수량]`으로 가림)과 고정된 도구 목록만 받아 실행할 도구를 고릅니다. 자산 수치와 도구 결과는 Gemini로 보내지 않고 화면에서 로컬로 보여 줍니다.
-- 키: AI Studio에서 무료 키를 발급해 프로젝트 루트 `.env`(Git 제외)에 넣고 `set -a && source .env && set +a && scripts/dev.sh`로 실행합니다(`.env`는 자동으로 읽지 않음). python.org Python에서 HTTPS 인증서 오류가 나면 `Install Certificates.command`를 한 번 실행합니다. 모델은 `GEMINI_MODEL`(기본 `gemini-3.6-flash`), 일일 호출 상한은 `FINIY_GEMINI_DAILY_LIMIT`(기본 100). 혼잡·시간 초과 때 한 번 부르는 대체 모델은 `GEMINI_FALLBACK_MODEL`(기본 `gemini-3.5-flash-lite`, 빈 값이면 끔)이며 호출 2회로 셉니다. 요청에 `thinking_level: minimal`을 보내므로 이를 지원하는 모델을 지정하세요. "내 포트폴리오 평가해줘"처럼 정해진 문장은 키 없이도 규칙으로 처리합니다(`docs/chat-reliability-draft.md`).
+- 키: AI Studio에서 무료 키를 발급해 프로젝트 루트 `.env`(Git 제외)에 넣고 `set -a && source .env && set +a && scripts/dev.sh`로 실행합니다(`.env`는 자동으로 읽지 않음). python.org Python에서 HTTPS 인증서 오류가 나면 `Install Certificates.command`를 한 번 실행합니다. 모델은 `GEMINI_MODEL`(기본 `gemini-3.6-flash`), 일일 호출 상한은 `FINIY_GEMINI_DAILY_LIMIT`(기본 100). 혼잡·시간 초과 때 한 번 부르는 대체 모델은 `GEMINI_FALLBACK_MODEL`(기본 `gemini-3.5-flash-lite`, 빈 값이면 끔)이며 호출 2회로 셉니다. 요청에 `thinking_level: minimal`을 보내므로 이를 지원하는 모델을 지정하세요. "내 포트폴리오 평가해줘"처럼 정해진 문장은 키 없이도 규칙으로 처리합니다(`docs/done/chat-reliability-draft.md`).
 - 무료 등급 약관: 입력·응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있으며, 개인·민감 정보를 보내지 말라고 안내합니다.
 - 채팅으로는 잔고·상한을 바꾸지 않습니다(화면으로 안내). 가격·뉴스 갱신은 채팅 안 확인 카드에서 승인해야 실행됩니다.
 - 실행 기록은 `data/private/agent_runs.sqlite3`(원문 포함, 로컬 전용)에 남습니다.
-- 실제 Gemini 호출은 2026-11-28 합성 문장으로 확인했습니다. 설계: `docs/orchestrator-draft.md`.
+- 실제 Gemini 호출은 2026-11-28 합성 문장으로 확인했습니다. 설계: `docs/done/orchestrator-draft.md`.
 
 ## 백엔드만 실행
 
@@ -198,6 +198,6 @@ python -m ruff format --check backend
 
 일반 기업의 미국 회계기준 연간 10-K 원본에서 표준 태그 19개를 추출한다. financials.sqlite3의 companies에 출처·연간 값을 종목 단위 JSON으로 저장하고 financial_refresh_log에 성공 시각을 남긴다. 최근 6개년 중 5개년을 표시하고 나머지는 전년 비교에 사용한다. 정정 공시는 주의 문구만 표시한다. 분기·TTM·과거 시점 복원은 지원하지 않는다. 현재 배수는 마지막 저장 주가, 최근 연간 EPS, 기말 보통주 수에 기반한다. 공시 누락·태그 충돌 및 주식분할로 일부 값이 표시되지 않을 수 있다. 주식분할 자동 확인은 제한적이다.
 
-재무 점수는 저장하지 않고 조회할 때 `services/financial_score.py`가 계산한다. 품질(성장·수익성·안정성·현금)과 가격 매력(PER·PBR·P/FCF)을 각각 0~100점으로 표시하며 종합점수는 없다. 자료가 80% 미만이거나 품질의 한 영역이 비면 점수를 보류한다. 배점·경계값·결측 규칙은 `docs/financial-score-draft.md`를 따른다. 업종 차이를 반영하지 않고 성과로 검증되지 않은 자체 기준이며 매매 신호가 아니다. 설비투자·총부채·기말 주식 수는 표준 태그에 값이 없을 때만 대체 태그나 계산식을 쓴다. 이미 저장된 종목에는 다시 갱신한 뒤 적용된다.
+재무 점수는 저장하지 않고 조회할 때 `services/financial_score.py`가 계산한다. 품질(성장·수익성·안정성·현금)과 가격 매력(PER·PBR·P/FCF)을 각각 0~100점으로 표시하며 종합점수는 없다. 자료가 80% 미만이거나 품질의 한 영역이 비면 점수를 보류한다. 배점·경계값·결측 규칙은 `docs/done/financial-score-draft.md`를 따른다. 업종 차이를 반영하지 않고 성과로 검증되지 않은 자체 기준이며 매매 신호가 아니다. 설비투자·총부채·기말 주식 수는 표준 태그에 값이 없을 때만 대체 태그나 계산식을 쓴다. 이미 저장된 종목에는 다시 갱신한 뒤 적용된다.
 
-주가에 담긴 기대는 `docs/fair-value-draft.md` 27절을 따른다. 갱신할 때 `services/fair_value_inputs.py`가 연간 값과 최근 10-Q 누적 변화를 추출해 저장 자료의 `fair_value_inputs`에 넣고, 조회할 때 `services/fair_value.py`가 계산해 응답의 `fair_value`로 내보낸다. 상태(건실·이익률 고점·불안), 필요한 5년 뒤 이익 배율과 과거 건수, 참고 가격 범위, 저장된 일봉의 지지·저항을 담는다. 이 기능 전에 저장한 종목은 다시 갱신해야 한다. 매수가나 예측이 아니며 과거 기록은 21개 기업(이익률 고점 13개)의 116건(22건)뿐이다.
+주가에 담긴 기대는 `docs/done/fair-value-draft.md` 27절을 따른다. 갱신할 때 `services/fair_value_inputs.py`가 연간 값과 최근 10-Q 누적 변화를 추출해 저장 자료의 `fair_value_inputs`에 넣고, 조회할 때 `services/fair_value.py`가 계산해 응답의 `fair_value`로 내보낸다. 상태(건실·이익률 고점·불안), 필요한 5년 뒤 이익 배율과 과거 건수, 참고 가격 범위, 저장된 일봉의 지지·저항을 담는다. 이 기능 전에 저장한 종목은 다시 갱신해야 한다. 매수가나 예측이 아니며 과거 기록은 21개 기업(이익률 고점 13개)의 116건(22건)뿐이다.

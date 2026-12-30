@@ -1,6 +1,6 @@
 """Volatility-based recommended weight caps (6a). Display only: never saved automatically.
 
-Rule (docs/rebalance-draft.md, approved 2026-12-13):
+Rule (docs/done/rebalance-draft.md, approved 2026-12-13):
 sigma = sample standard deviation of the last 252 daily log returns x sqrt(252);
 recommended cap % = 3 / sigma (sigma as a fraction), floored to a whole percent, kept in
 2..40. Needs at least 201 stored bars (200 returns). Correlation is ignored.

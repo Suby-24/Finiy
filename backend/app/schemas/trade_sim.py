@@ -1,4 +1,4 @@
-"""Trade simulation of the 6e rules on past daily bars (docs/trade-sim-draft.md).
+"""Trade simulation of the 6e rules on past daily bars (docs/done/trade-sim-draft.md).
 
 Rules applied to past prices, not investment advice. All real trades are manual.
 """

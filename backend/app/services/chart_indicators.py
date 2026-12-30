@@ -1,6 +1,6 @@
 """Chart indicators from stored daily bars (6b). Pure functions: no I/O, no network.
 
-Rules agreed with the user on 2026-12-03 (docs/chart-indicators-draft.md):
+Rules agreed with the user on 2026-12-03 (docs/done/chart-indicators-draft.md):
 - Returns use calendar dates; the base is the last bar on or before the target date.
 - SMA50/SMA200 from closes; deviation = (close / SMA - 1) * 100.
 - Swing points: high (low) is the max (min) of the 5 bars on each side; ties go to the earliest.
