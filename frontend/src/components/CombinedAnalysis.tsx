@@ -49,7 +49,7 @@ export default function CombinedAnalysis({ ticker }: { ticker: string }) {
       {data.warnings.map(message => <Notice key={message} tone="warn">{message}</Notice>)}
       <MoreNumbers title="실적 기준일과 평가 기준">
         <p>연간 품질 기준일 {data.annual_end ?? "—"} · 가격 산정 실적 기준일 {data.earnings_end ?? "—"}</p>
-        <p>가격 매력도 {data.price_score === null ? "평가 보류" : data.price_score + "점"} · 종합 탭은 일봉 종가를 사용하므로 저장 주가를 쓰는 재무 탭과 다를 수 있습니다.</p>
+        <p>가격 매력도 {data.price_score === null ? "평가 보류" : data.price_score + "점"} · 종합 탭은 일봉 종가만 사용합니다. 재무 탭은 저장된 주가가 더 최신이거나 날짜가 같으면 그 주가를 씁니다.</p>
         <p>연간 영업이익이 적자로 전환되거나 잉여현금흐름(FCF)이 2년 연속 음수이면 경고합니다.</p>
       </MoreNumbers>
     </Card>

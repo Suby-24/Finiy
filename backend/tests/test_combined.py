@@ -122,4 +122,5 @@ def test_close_and_filing_dates(tmp_path):
     report = api.get(path + "/combined").json()
     assert report["as_of"] == report["filed"] == "2025-04-30"
     assert Decimal(report["close"]) == bars[-1].close and report["position"] == "above"
-    assert Decimal(api.get(path).json()["price"]) == 1
+    alone = api.get(path).json()  # the bar is newer than the stored price
+    assert Decimal(alone["price"]) == bars[-1].close and alone["price_source"] == "daily_bar"

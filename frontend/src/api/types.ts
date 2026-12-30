@@ -208,7 +208,7 @@ export interface FairValue {
 
 export interface FinancialReport {
   ticker:string; name:string; industry:string; updated:string;
-  price:string|null; price_date:string|null; summary:string[]; warnings:string[]; score:FinancialScore; fair_value:FairValue;
+  price:string|null; price_date:string|null; price_source:"massive"|"manual"|"demo"|"daily_bar"|null; summary:string[]; warnings:string[]; score:FinancialScore; fair_value:FairValue;
   years:{end:string; filed:string; url:string; values:Record<string,string|null>;
     metrics:Record<string,string|null>; sources:Record<string,string>; states:Record<string,string>; issues:string[]}[];
 }

@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 from app.services.chart_indicators import analyze
-from app.services.daily_bars import eastern_date, load_bars
+from app.services.daily_bars import eastern_date, latest_close, load_bars
 from app.services.fair_value import REASONS, basis_end, evaluate, held, usable
 from app.services.financial_metrics import compute
 from app.services.financial_score import score
@@ -73,7 +73,7 @@ def _fair_value(cfg, data, inputs, quote):
     else:
         if quote and quote.price_date.isoformat() < basis_end(inputs):
             price = None  # may be on another split basis
-            warnings.append("저장된 주가가 실적 기준일보다 오래되어 비교하지 않았습니다.")
+            warnings.append("주가가 실적 기준일보다 오래되어 비교하지 않았습니다.")
         result = evaluate(inputs, price)
     basis = result["basis"]
     if basis:
@@ -94,11 +94,19 @@ def _fair_value(cfg, data, inputs, quote):
     }
 
 
+def _quote(cfg, ticker):
+    """Newer of the stored price and the last daily close; the stored price wins a tie."""
+    stored, bar = latest_price(cfg.market_db, ticker), latest_close(cfg.market_db, ticker)
+    if stored and bar:
+        return bar if bar.price_date > stored.price_date else stored
+    return stored or bar
+
+
 def report(cfg, ticker):
     data = load(cfg.financial_db, ticker)
     if not data:
         return None
-    return build_report(cfg, data, latest_price(cfg.market_db, ticker))
+    return build_report(cfg, data, _quote(cfg, ticker))
 
 
 def build_report(cfg, data, q):
@@ -109,7 +117,10 @@ def build_report(cfg, data, q):
     price = None
     split = data["splits"]
     if not q:
-        warnings.append("저장된 주가가 없어 가치평가 배수를 계산하지 않았습니다.")
+        warnings.append(
+            "저장된 주가와 일봉이 없어 가치평가 배수를 계산하지 않았습니다. "
+            "기술적 분석 탭에서 일봉을 받으세요."
+        )
     elif q.price_date.isoformat() < years[0]["filed"]:
         warnings.append("주가가 공시일보다 오래되었습니다.")
     elif data["multiple_classes"] or any(x > years[0]["end"] for x in split):
@@ -153,4 +164,5 @@ def build_report(cfg, data, q):
         warnings=warnings,
         price=str(q.price) if q else None,
         price_date=q.price_date.isoformat() if q else None,
+        price_source=q.source if q else None,
     )

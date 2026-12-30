@@ -14,7 +14,7 @@ from app.services.fair_value import REASONS
 from app.services.fair_value_inputs import extract
 from app.services.financial_parser import parse
 from app.services.financial_store import load, save
-from app.services.market_cache import initialize_market_db, set_manual_price
+from app.services.market_cache import initialize_market_db, latest_price, set_manual_price
 from tests.api_helpers import ApiClient
 
 ANNUAL = {
@@ -228,6 +228,65 @@ def bars(today):
         )
         for i in range(55)
     ]
+
+
+def with_bars(cfg, last):
+    """Synthetic bars closing at 20, the last one on `last`."""
+    found = bars(last + timedelta(days=6))
+    assert found[-1].bar_date == last
+    replace_bars(cfg.market_db, "ABC", found, found[0].bar_date, last, datetime.now(UTC))
+
+
+@pytest.mark.parametrize(
+    ("price_age", "bar_age", "price", "source"),
+    [
+        (None, 2, "20", "daily_bar"),
+        (400, 2, "20", "daily_bar"),
+        (30, 2, "20", "daily_bar"),
+        (1, 2, "40", "manual"),
+        (2, 2, "40", "manual"),  # same day: the user's own price stays
+        (1, None, "40", "manual"),
+        (None, None, None, None),
+    ],
+)
+def test_newer_price_is_used(tmp_path, price_age, bar_age, price, source):
+    cfg = stored(tmp_path, Filings())
+    today = datetime.now(UTC).date()
+    if price_age is not None:
+        day = (today - timedelta(days=price_age)).isoformat()
+        set_manual_price(cfg.market_db, "ABC", "40", day)
+    if bar_age is not None:
+        with_bars(cfg, today - timedelta(days=bar_age))
+    before = latest_price(cfg.market_db, "ABC")
+    result = financial_report.report(cfg, "ABC")
+    assert (result["price"], result["price_source"]) == (price, source)
+    assert result["fair_value"]["price"] == price
+    assert (result["years"][0]["metrics"]["per"] is None) == (price is None)
+    assert any("일봉이 없어" in w for w in result["warnings"]) == (price is None)
+    assert latest_price(cfg.market_db, "ABC") == before  # bars never become a stored price
+
+
+def test_bar_close_keeps_price_rules(tmp_path):
+    today = datetime.now(UTC).date()
+    cfg = stored(tmp_path / "old", Filings())
+    with_bars(cfg, date(LAST, 6, 30))
+    result = financial_report.report(cfg, "ABC")
+    assert result["years"][0]["metrics"]["per"] is result["fair_value"]["price"] is None
+    assert any("공시일보다" in w for w in result["warnings"])
+
+    cfg = stored(tmp_path / "week", Filings())
+    with_bars(cfg, today - timedelta(days=9))
+    result = financial_report.report(cfg, "ABC")
+    assert result["years"][0]["metrics"]["per"] and any("7일" in w for w in result["warnings"])
+
+    for name, changes in (
+        ("classes", {"multiple_classes": True}),
+        ("split", {"splits": [f"{LAST + 1}-01-15"]}),
+    ):
+        cfg = stored(tmp_path / name, Filings(), **changes)
+        with_bars(cfg, today - timedelta(days=2))
+        result = financial_report.report(cfg, "ABC")
+        assert result["years"][0]["metrics"]["per"] is result["fair_value"]["range"] is None
 
 
 def test_report_holds(tmp_path):

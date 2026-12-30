@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, NamedTuple, Protocol
 from zoneinfo import ZoneInfo
 
 from app.providers.massive import ProviderError
@@ -104,6 +104,17 @@ def load_bars(db_path: Path, ticker: str) -> list[DailyBar]:
         )
         for row in rows
     ]
+
+
+class BarClose(NamedTuple):
+    price_date: date
+    price: Decimal
+    source: Literal["daily_bar"] = "daily_bar"
+
+
+def latest_close(db_path: Path, ticker: str) -> BarClose | None:
+    bars = load_bars(db_path, ticker)
+    return BarClose(bars[-1].bar_date, bars[-1].close) if bars else None
 
 
 def last_bar_fetch(db_path: Path, ticker: str) -> dict | None:

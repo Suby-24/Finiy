@@ -2,12 +2,11 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import NamedTuple
 
 from app.config import Settings
 from app.schemas.signal import SignalScore
 from app.services.balance_store import load_balance
-from app.services.daily_bars import eastern_date, load_bars
+from app.services.daily_bars import BarClose, eastern_date, load_bars
 from app.services.fair_value import usable
 from app.services.financial_report import build_report
 from app.services.financial_store import load
@@ -15,11 +14,6 @@ from app.services.signal_score import score_signal
 
 QUALITY_MIN = 75
 SIGNAL_MISSING = "종목과 SPY의 일봉이 충분한지 확인하세요."  # about the buy signal only
-
-
-class Close(NamedTuple):
-    price_date: date
-    price: Decimal
 
 
 def _warnings(years):
@@ -124,7 +118,7 @@ def analyze(cfg: Settings, ticker: str):
         if quarter and quarter["complete"]:
             filed = max(filed, quarter["filed"])
         quote = (
-            Close(signal.as_of, signal.close)
+            BarClose(signal.as_of, signal.close)
             if signal and signal.as_of.isoformat() >= filed
             else None
         )
